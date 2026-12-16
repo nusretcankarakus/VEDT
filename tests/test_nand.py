@@ -123,10 +123,13 @@ def test_catalog_has_ten_exact_serials_and_no_product_code_inference():
     assert sample_for('OTHER') is None
 
 
-def test_sample_requires_nand_evidence_before_windows():
+@pytest.mark.parametrize('comparison', [None, 'UNKNOWN', 'PARTIAL', 'MISMATCH'])
+def test_nand_is_informational_and_never_blocks_healthy_test(comparison):
     from disktest.installation_policy import installation_decision
-    s={'target':{'identity':{'serial':'QA-009'}}}
-    assert any('NAND' in x for x in installation_decision(s)['reasons'])
+    from test_service_features import evidence
+    s=evidence();s['target']['identity']['serial']='QA-009'
+    if comparison:s['nand']={'expected':sample_for('QA-009'),'comparison':comparison,'controller_comparison':'MISMATCH'}
+    assert installation_decision(s)['eligible']
 
 
 def test_maxio_64_slot_scan_and_partial_error(monkeypatch):

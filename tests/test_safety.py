@@ -20,7 +20,7 @@ def test_exact_authorized_identity():
 
 
 @pytest.mark.parametrize("change", [{"serial": ""}, {"model": ""},
-                                   {"size_bytes": 0}, {"wwn": ""}])
+                                   {"size_bytes": 0}])
 def test_incomplete_authorization_blocks(change):
     with pytest.raises(ValueError):
         validate(Authorization(replace(DISK, **change), True))
@@ -51,8 +51,7 @@ def test_no_authorization_blocks():
 
 
 def test_missing_fields_are_named_without_inventing_values():
-    with pytest.raises(ValueError, match='WWN') as exc:
-        validate(Authorization(replace(DISK, wwn=''), True))
-    assert 'seri numarası' not in str(exc.value)
-    with pytest.raises(ValueError, match='seri numarası, model, WWN, kapasite'):
+    target = replace(DISK, wwn='')
+    assert validate(Authorization(target, True), [target], protected=[Identity('USB', 'USB', 1000, '')]) == target
+    with pytest.raises(ValueError, match='seri numarası, model, kapasite'):
         validate(Authorization(Identity('', '', 0, ''), True))

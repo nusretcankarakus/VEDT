@@ -40,8 +40,8 @@ class RawSettings:
 
     def validate(self, confirmation):
         if any(type(value) is not str or not value.strip() for value in
-               (self.target.serial, self.target.model, self.target.wwn)) or type(self.target.size_bytes) is not int:
-            raise ValueError('Hedefin seri/model/WWN/kapasite alanları eksik veya türü geçersiz.')
+               (self.target.serial, self.target.model)) or type(self.target.size_bytes) is not int or type(self.target.wwn) is not str:
+            raise ValueError('Hedefin seri/model/kapasite alanları eksik veya kimlik türü geçersiz.')
         if self.allow_destroy is not True or type(self.laboratory) is not bool:
             raise SafetyError('Veri silme yetkisi açıkça gerekli.')
         if confirmation != self.target.serial or not confirmation:
@@ -211,7 +211,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
             session['connection'] = connection_info(device.path, before)
             from .nand import probe, sample_for
             expected = sample_for(settings.target.serial)
-            if expected and not settings.laboratory:
+            if not settings.laboratory:
                 publish(phase='NAND kimliği / TLC–QLC kontrolü', event_kind='begin', mib_per_s=0)
                 session['nand'] = probe(device, expected)
                 if session['nand']['comparison'] != 'MATCH':

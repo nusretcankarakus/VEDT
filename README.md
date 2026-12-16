@@ -6,6 +6,10 @@ Türkçe arayüz ve raporlarla HDD/SSD testi için geliştirilen açık kaynak t
 
 **0.9 tam birleşik USB imajı:** Linux test sistemi, güncel WinPE ve Windows kurulum kaynağı tek pakette. [İndirme, Rufus adımları ve doğrulama](docs/TAM-IMAJ-0.9.md). Önceki sürümleri sırayla kurmak gerekmez.
 
+## 0.9.2 — WWN isteğe bağlı; NAND bilgileri rapor içindir
+
+WWN okunamaması tek başına test engeli değildir. TLC/QLC, NAND ve kontrolcü bilgileri okunursa raporlanır; belirsiz/kısmi/uyuşmayan sonuçlar test veya Windows kurulumunu tek başına engellemez. Veri testi ve SMART sağlık kontrolleri korunur. [0.9/0.9.1 USB güncellemesi — Linux + WinPE](docs/GUNCELLEME-0.9.2.md). Her SSD’de NAND tespiti garanti değildir.
+
 ## 0.9.1 — disk keşfi ve boş test düzeltmesi
 
 Eksik kimlik alanları (seri/model/WWN/kapasite) ekranda ve kayıtta açıkça gösterilir. Uygun hedef yoksa test başlatılmadı olarak kaydedilir; boş kuyruk tamamlandı sayılmaz. Yarım işte hedef bulunmazsa yeniden silme onayı istenmez, keşif ayrıntıları USB’ye kaydedilir. **Mevcut USB güncellemesidir; Rufus ile yeniden yazmayın.** [İndirme ve kurulum](docs/GUNCELLEME-0.9.1.md).

@@ -81,7 +81,9 @@ def test_graphical_error_restores_terminal_without_interrupting_test(monkeypatch
     class Device:
         def close(self):closed.append(True)
     class BrokenRenderer:
-        def __init__(self,*a,**kw):pass
+        def __init__(self,authorization,**kw):
+            self.authorization=authorization
+            self.laboratory=kw.get('laboratory',False)
         def frame(self,row):raise OSError('display unavailable')
     monkeypatch.setattr(dashboard.sys,'platform','linux')
     monkeypatch.setenv('VEDT_FRAMEBUFFER','1')
@@ -108,7 +110,8 @@ def test_final_panel_wait_is_interruptible_and_restores_display(monkeypatch):
     assert calls==['final panel','closed']
 
 
-def test_cancel_during_stage_start_never_launches_write_and_marks_stopped(tmp_path,monkeypatch):
+@pytest.mark.parametrize('wwn', ['wwn', ''])
+def test_cancel_during_stage_start_never_launches_write_and_marks_stopped(tmp_path,monkeypatch,wwn):
     from types import SimpleNamespace
     from pathlib import Path
     from disktest import raw
@@ -118,7 +121,9 @@ def test_cancel_during_stage_start_never_launches_write_and_marks_stopped(tmp_pa
         logical_sector=512
         path=Path('/owned-file-only')
         fd=123
-        def __init__(self,*a,**kw):pass
+        def __init__(self,authorization,**kw):
+            self.authorization=authorization
+            self.laboratory=kw.get('laboratory',False)
         def __enter__(self):return self
         def __exit__(self,*a):pass
         def boundary(self):pass
@@ -146,7 +151,7 @@ def test_cancel_during_stage_start_never_launches_write_and_marks_stopped(tmp_pa
         if row.get('stage_index')==2 and row.get('event_kind')=='begin' and not stopped:
             stopped.append(True)
             raise KeyboardInterrupt
-    target=Identity('SN','Model',64*1048576,'wwn')
+    target=Identity('SN','Model',64*1048576,wwn)
     report=raw.run_raw(raw.RawSettings(target,allow_destroy=True),target.serial,tmp_path,event,accept_data_loss=True)
     assert report['status']=='CANCELLED'
     assert report['stages'][-1]['status']=='STOPPED'

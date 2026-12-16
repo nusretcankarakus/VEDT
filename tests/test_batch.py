@@ -50,14 +50,22 @@ def test_missing_wwn_is_recorded_and_shown(capsys):
     from disktest.batch import show_skipped
     data = graph()
     data['blockdevices'][1]['wwn'] = ''
+    data['blockdevices'][1]['serial'] = ''
     queue, skipped = plan(data, paths(data))
     assert [target.serial for target in queue] == ['NVME']
     row = next(row for row in skipped if row['path'] == '/dev/sdb')
-    assert row['missing_identity_fields'] == ['WWN']
-    assert row['identity']['serial'] == 'SATA'
+    assert row['missing_identity_fields'] == ['seri numarası', 'WWN']
+    assert row['identity']['model'] == 'Model'
     show_skipped([row])
     output = capsys.readouterr().out
-    assert 'WWN: OKUNAMADI' in output and 'Seri: SATA' in output
+    assert 'WWN: OKUNAMADI' in output and 'Seri: OKUNAMADI' in output
+
+
+def test_two_internal_disks_without_wwn_are_selected_by_unique_serials():
+    data = graph()
+    for row in data['blockdevices']:row['wwn'] = ''
+    queue, _ = plan(data, paths(data))
+    assert {target.serial for target in queue} == {'SATA', 'NVME'}
 
 
 def test_empty_batch_never_completes_or_starts_raw_io(tmp_path, monkeypatch):

@@ -84,7 +84,7 @@ def sections(session):
         f"Oturum numarası: {session['id']}", f"Program sürümü: {session['version']}",
         f"Başlangıç (UTC): {session['started_at']}", f"Model: {target}",
         f"Seri numarası: {identity.get('serial', 'Uygulanmaz')}",
-        f"Dünya çapında aygıt kimliği (WWN): {identity.get('wwn', 'Uygulanmaz')}",
+        f"Dünya çapında aygıt kimliği (WWN): {identity.get('wwn') or 'Okunamadı / belirsiz'}",
         f"Kapasite: {session['target']['bytes']} bayt", 
         f"Mantıksal sektör: {session.get('logical_sector_bytes', 'Bilgi alınamadı')} bayt",
         'Tam kapasite veri doğrulaması: ' + ('Tamamlandı' if session.get('full_capacity_verified') else 'Tamamlandığı doğrulanmadı'),

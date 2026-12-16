@@ -31,14 +31,14 @@ def validate_identity(auth: Authorization, candidates: list[Identity], *,
     if not auth.allow_destroy:
         raise ValueError("Veri silme yetkisi yok.")
     wanted = auth.target
-    missing = missing_identity_fields(wanted)
+    missing = [name for name in missing_identity_fields(wanted) if name != 'WWN']
     if missing:
         raise ValueError('Otomatik mod için eksik/geçersiz kimlik alanları: ' + ', '.join(missing) + '.')
     # Matching duplicate serials are ambiguous even if other fields differ.
     same_serial = [c for c in candidates if c.serial.strip() == wanted.serial.strip()]
     if len(same_serial) != 1 or same_serial[0] != wanted:
         raise ValueError("Hedef kimliği eksik, belirsiz veya uyuşmuyor.")
-    if any(c.serial == wanted.serial or c.wwn == wanted.wwn for c in protected):
+    if any(c.serial == wanted.serial or (wanted.wwn and c.wwn == wanted.wwn) for c in protected):
         raise ValueError("Açılış/rapor diski test hedefi olamaz.")
     if in_use:
         raise ValueError("Hedef kullanımda; işlem kilitli.")

@@ -32,7 +32,7 @@ Micron N48R (QLC), B68S (TLC), B47R/B58R (TLC), N58R (QLC) için tanımlı tam a
 
 ## Rapor ve Windows
 
-PDF/HTML raporlarına NAND bölümü, USB rapor indeksine NAND türü ve bileşen kontrolü sütunları eklenmiştir. Test sonuçları ile bileşen uygunluğu ayrı gösterilir. Listeli numunede NAND kontrolü eksik/kısmi/uyuşmaz ise Windows kurulmaz. Kontrolcü/üretici/model uyuşmazlığı da inceleme gerektirir. Geçerli kaynak kodu gelecekteki WinPE derlemelerine aynı kuralı taşır; mevcut USB’nin Windows WIM’i değiştirilmez, Linux geçiş öncesi kapısı yeni ve yarım işleri kontrol eder.
+PDF/HTML raporlarına NAND bölümü, USB rapor indeksine NAND türü ve bileşen kontrolü sütunları eklenmiştir. Test sonuçları ile bileşen bilgileri ayrı gösterilir. **0.9.2’den itibaren NAND, TLC/QLC, kontrolcü ve beyan karşılaştırması yalnız bilgilendirmedir:** okunamayan, kısmi veya uyuşmayan bileşen verisi testi veya Windows kurulumunu tek başına engellemez. Okunamayan bilgiler belirsiz olarak kalır; beyan ölçüm yerine geçirilmez. Veri testi ve SMART sağlık koşulları korunur. [0.9.2 güncellemesi](GUNCELLEME-0.9.2.md) Linux ve WinPE uygulamasını birlikte günceller; Windows kurulum kaynağı değişmez.
 
 ## Numune listesi ve kaynak dağıtımı
 

@@ -46,7 +46,7 @@ def plan(data, physical_paths=None):
     # Duplicate world-wide identities can denote aliases/multipath: fail closed.
     accepted = []
     for target in candidates:
-        if sum(other.wwn == target.wwn for other in candidates) != 1:
+        if target.wwn and sum(other.wwn == target.wwn for other in candidates) != 1:
             skipped.append({'serial': target.serial, 'reason': 'Aynı aygıt kimliği birden fazla hedefte görünüyor.'})
         else:
             accepted.append(target)

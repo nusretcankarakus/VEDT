@@ -22,16 +22,8 @@ def installation_decision(session):
         data = session.get(key, {})
         if data.get('health') != 'PASS' or data.get('acquisition_ok') is not True:
             reasons.append(label + ' SMART verisi eksik, uyarılı veya başarısız.')
-    try:
-        from .nand import sample_for
-    except ImportError:
-        from nand import sample_for
-    listed = sample_for(session.get('target', {}).get('identity', {}).get('serial'))
-    nand = session.get('nand', {})
-    if listed and not nand:
-        reasons.append('Kayıtlı numunenin NAND kimlik kontrolü bu raporda yok; Windows kurulmayacak.')
-    if nand.get('expected') and (nand.get('comparison') != 'MATCH' or any(nand.get(k) == 'MISMATCH' for k in ('controller_comparison','manufacturer_comparison','model_comparison'))):
-        reasons.append('Numune NAND/TLC–QLC kontrolü eksik veya beyanla uyuşmuyor; Windows kurulumu için inceleme gerekli.')
+    # NAND/BOM evidence is informational; unknown or conflicting chips do not
+    # decide data-test health or installation eligibility.
     try:
         from .health import comparison_rows
     except ImportError:  # Standalone WinPE application

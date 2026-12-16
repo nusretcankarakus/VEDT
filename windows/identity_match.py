@@ -21,7 +21,7 @@ def canonical(value):
 
 
 def select(expected, devices, native_ids=()):
-    if not all(isinstance(expected.get(k), str) and expected[k].strip() for k in ('serial', 'model', 'wwn')):
+    if not all(isinstance(expected.get(k), str) and expected[k].strip() for k in ('serial', 'model')) or not isinstance(expected.get('wwn', ''), str):
         raise IdentityMismatch('Hedef kimliği eksik.')
     same_serial = [d for d in devices if d.get('serial') == expected['serial']]
     if len(same_serial) != 1:
@@ -33,10 +33,10 @@ def select(expected, devices, native_ids=()):
         raise IdentityMismatch('Model veya kapasite değişti.')
     if target['bus_type'] == 17 and not target.get('nvme_controller'):
         raise IdentityMismatch('NVMe donanım seri numarası doğrulanamadı.')
-    wanted = {v for value in (expected['wwn'], *native_ids) if (v := canonical(value))}
+    wanted = {v for value in (expected.get('wwn', ''), *native_ids) if (v := canonical(value))}
     observed = {v for item in target.get('identifiers', []) if item.get('association') == 0
                 and item.get('type') in {2, 3, 8} and
                 (v := canonical(item.get('text') if item.get('code') in (2, 3) else item.get('hex')))}
-    if not wanted or not wanted.intersection(observed):
+    if (expected.get('wwn') or native_ids) and (not wanted or not wanted.intersection(observed)):
         raise IdentityMismatch('Dünya çapında aygıt kimliği eşleşmiyor; yazma engellendi.')
     return target

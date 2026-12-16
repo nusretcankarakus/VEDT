@@ -48,6 +48,18 @@ def test_valid_synthetic_unit_evidence_can_be_matched_without_writes(tmp_path):
     assert result[0]['device']['number'] == 4 and result[0]['report'] == folder
 
 
+def test_missing_wwn_uses_unique_serial_model_capacity_and_keeps_usb_protected(tmp_path):
+    from identity_match import select, IdentityMismatch
+    _, device, _ = fixture(tmp_path)
+    expected={k:device[k] for k in ('serial','model','size_bytes')};expected['wwn']=''
+    device['identifiers']=[]
+    assert select(expected,[device]) is device
+    for unsafe in ({**device,'size_bytes':1},{**device,'model':'other'},{**device,'bus_type':7}):
+        with pytest.raises(IdentityMismatch):select(expected,[unsafe])
+    with pytest.raises(IdentityMismatch):select(expected,[device,dict(device)])
+    with pytest.raises(IdentityMismatch):select(expected,[device],['5000000000000001'])
+
+
 @pytest.mark.parametrize('case', ['disabled', 'incomplete', 'partial-capacity', 'tampered', 'boot-usb', 'duplicate'])
 def test_handoff_rejects_unsafe_or_unverified_cases(tmp_path, case):
     plan, device, folder = fixture(tmp_path, full=case != 'incomplete', bytes_match=case != 'partial-capacity')
