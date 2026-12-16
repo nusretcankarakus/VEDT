@@ -1,3 +1,6 @@
+## 0.9 — 16 Aralık 2026
+Numuneye bağlı deneysel NAND kimlik okuma, TLC/QLC çözümleme ve rapor karşılaştırması eklendi. Fiziksel numune doğrulaması bekleniyor. [Kapsam](NAND-TESPITI.md).
+
 ## 0.8 — 9 Kasım 2026
 Grafikler, sağlık karşılaştırması, Windows disk sağlık kapısı, tüm USB rapor arşivi ve bağlantı bilgisi eklendi. Ayrıntılar: [0.8](GUNCELLEME-0.8.md). Fiziksel ve Windows ilk oturum kabulü sürüyor.
 

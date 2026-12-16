@@ -19,3 +19,6 @@ reports/
 .env.*
 id_rsa*
 work/
+
+# Local customer sample batch (included only in private USB builds)
+disktest/data/samples-20261127.json

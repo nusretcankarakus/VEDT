@@ -4,6 +4,12 @@ Türkçe arayüz ve raporlarla HDD/SSD testi için geliştirilen açık kaynak t
 
 **Geliştirme sürümüdür. Ham disk testleri hedef diskin bütün verilerini siler.** Otomatik mod, açılış USB'si dışındaki uygun dahili diskleri sırayla seçer. Birleşik geliştirme imajı oluşturuldu; fiziksel donanım kabulü ve yeni Windows akışının tam kurulum kabulü henüz tamamlanmadı.
 
+## 0.9 — NAND / TLC–QLC incelemesi
+
+Yerel seri numaralı numune profiline göre, desteklenen MAP1202 / MAS1102 / SMI tanı yanıtlarından NAND kimliği okuma ve TLC/QLC çözümleme eklendi. Beklenen beyan ile okunan kimlikler ayrı raporlanır; eksik/kısmi kimlikler başarılı uygunluk sayılmaz. İlk fiziksel numune doğrulaması henüz yapılmadı. SMI yolu kısmi; BiCS nesli ve kesin kontrolcü revizyonu her durumda okunamaz. [Yöntemler, güncelleme ve kapsam](docs/NAND-TESPITI.md). Genel kaynak dağıtımında müşteri numune profili bulunmaz; örnek profil vardır.
+
+209 kaynak testi ve Linux’ta 48 hedefli kontrol geçti. [0.9 doğrulama kapsamı](docs/validation-0.9/acceptance.json). USB güncelleme paketi SHA-256: `7205464bab53517bae89b207911362673f005952766ba70ed0922b6659ed9b82`.
+
 ## 0.8 güncellemesi — 9 Kasım 2026
 
 Hız ve sıcaklık grafikleri, SMART önce/sonra tablosu, sıkı Windows sağlık kapısı, çevrimdışı aranabilir USB rapor arşivi ve disk bağlantı bilgileri eklendi. [Güncelleme ve kullanım](docs/GUNCELLEME-0.8.md). Mevcut 0.5/0.6/0.7 USB doğrudan güncellenebilir; raporlar ve numaratör korunur. `VEDT-0.8-USB-GUNCELLEME.zip` paketi Drive arşivine yüklendiğinde aynı indirme klasöründen erişilebilir.

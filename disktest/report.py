@@ -6,7 +6,7 @@ import json
 import os
 import re
 from pathlib import Path
-from .report_content import sections, stage_rows, temperature_rows, ai_prompt, smart_rows
+from .report_content import sections, stage_rows, temperature_rows, ai_prompt, smart_rows, nand_rows
 from .naming import report_stem
 from .project import references, PROJECT_URL, REPORT_GUIDE, AI_GUIDE
 
@@ -80,6 +80,7 @@ def write_report(session, output, with_pdf=True):
             '<h2>Hız ve sıcaklık grafikleri</h2><img style="width:100%" alt="Disk hız grafiği" src="speed.png"><img style="width:100%" alt="Sıcaklık grafiği" src="temperature.png">' +
             '<h2>SMART önce / sonra karşılaştırması</h2>' + table(smart_rows(session)) +
             '<p>ATA ham sayaçlarının anlamı üreticiye göre değişebilir. Ölçülemedi, sıfır demek değildir; arayüz CRC hatası tek başına medya arızası kanıtı değildir.</p>' +
+            ('<h2>NAND kimlikleri / TLC–QLC ayrıntıları</h2>' + table(nand_rows(session)) if session.get('nand') else '') +
             paragraphs(details[1:]) + '</section><h2>Proje ve rapor okuma kılavuzu</h2>' +
             ''.join('<p><a href="' + escape(url, quote=True) + '">' + escape(label) + '</a></p>'
                     for label, url in [('VEDT açık kaynak projesi', PROJECT_URL),
@@ -154,6 +155,9 @@ def _pdf(session, path):
     story.extend([PageBreak(), Paragraph('SMART önce / sonra karşılaştırması', styles['Heading1'])])
     table(smart_rows(session), [145, 70, 70, 70, 140])
     story.append(Paragraph('ATA ham sayaçları üreticiye göre değişebilir. Ölçülemedi sıfır demek değildir. CRC hatası tek başına medya arızası kanıtı değildir.', styles['Normal']))
+    if session.get('nand'):
+        story.extend([PageBreak(), Paragraph('NAND kimlikleri / TLC–QLC ayrıntıları', styles['Heading1'])])
+        table(nand_rows(session), [180, 75, 55, 80, 105])
     paragraphs(details[1:])
     story.append(Paragraph('Proje ve rapor okuma kılavuzu', styles['Heading2']))
     for label, url in [('VEDT açık kaynak projesi', PROJECT_URL),

@@ -1,0 +1,3 @@
+{
+  "EXAMPLE-SERIAL": {"serial":"EXAMPLE-SERIAL", "capacity_gb":512, "interface":"NVMe", "controller":"MAP1202", "manufacturer":"Micron", "nand_model":"N48R", "cell_type":"QLC", "source":"Beklenen bileşenler; donanımdan okunmuş veri değildir"}
+}

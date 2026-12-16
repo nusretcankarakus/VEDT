@@ -24,6 +24,8 @@ def main(argv=None):
                           help="Yeni geçici dosyanın oluşturulacağı klasör; mevcut dosya hedef alınmaz")
         demo.add_argument("--no-pdf", action="store_true")
         demo.add_argument("--quiet", action="store_true")
+    nand = sub.add_parser('decode-nand-id', help='Verilen ham Flash ID’yi çevrimdışı çözümler; disk okumaz')
+    nand.add_argument('flash_id')
     verify = sub.add_parser("verify-report", help="Rapor dosyalarının SHA-256 özetlerini kontrol et")
     verify.add_argument("directory", type=Path)
     sub.add_parser("discover", help="Linux disk listesini salt okunur gösterir; test başlatmaz")
@@ -36,6 +38,10 @@ def main(argv=None):
     raw.add_argument('--quiet', action='store_true')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'decode-nand-id':
+            from .nand import decode_id
+            print(json.dumps(decode_id(args.flash_id), ensure_ascii=False, indent=2))
+            return 0
         if args.command == "verify-report":
             errors = verify_manifest(args.directory)
             print("\n".join(errors) if errors else "Rapor dosyaları SHA-256 ile doğrulandı.")

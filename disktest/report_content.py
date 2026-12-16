@@ -8,6 +8,9 @@ def ai_prompt(session):
     data = {key: session.get(key) for key in ('version', 'mode', 'status', 'error',
         'warnings', 'full_capacity_verified', 'elapsed_seconds', 'temperature_summary',
         'smart_changes', 'connection', 'installation_decision', 'physical_hardware_tested')}
+    if session.get('nand'):
+        n = session['nand']
+        data['nand'] = {k:n.get(k) for k in ('cell_type','comparison','scan_complete','method','banks','notice')}
     data['model'] = session.get('target', {}).get('identity', {}).get('model')
     data['capacity_bytes'] = session.get('target', {}).get('bytes')
     data['stages'] = [{k: stage.get(k) for k in ('name', 'status', 'bytes', 'seconds', 'mib_per_s')}
@@ -54,6 +57,14 @@ def sections(session):
                            f"en yüksek {number(item.get('maximum_c'), ' °C')} "
                            f"({item.get('count', 0)} geçerli ölçüm)")
     summary.append(('Sıcaklık özeti', simple_temp))
+    if session.get('nand'):
+        n=session['nand'];expected=n.get('expected') or {}
+        summary.append(('NAND / TLC–QLC kontrolü', [
+            'Beklenen: ' + str(expected.get('cell_type') or 'Beyan yok') + ' (kullanıcı/tedarikçi beyanı).',
+            'Okunan kimliklerde: ' + str(n.get('cell_type') or 'Tespit edilemedi') + '. Sonuç: ' + nand_status(n.get('comparison')),
+            n.get('notice',''),
+            'Kontrolcü ve NAND modeli yalnız gerçekten okunabildiğinde yazılır. Kısmi okuma bütün disk bileşenlerini doğrulamaz.'
+        ]))
     from .installation_policy import installation_decision
     decision = installation_decision(session)
     summary.append(('Windows kurulum kararı', [('Disk testi kapısı: Uygun' if decision['eligible'] else 'Disk testi kapısı: Windows kurulmayacak')] + decision['reasons'] + [decision['note']]))
@@ -109,6 +120,19 @@ def sections(session):
     ]))
     if session.get('telemetry_downsampled') or session.get('telemetry_samples_omitted'):
         details.append(('Grafik örnekleme kapsamı', ['Uzun testte hız kayıtları seyreltilmiştir veya eski kayıtta örnekler eksiktir. Grafik her anı temsil etmez; boşluklar arasında hız varsayılmaz.']))
+    if session.get('nand'):
+        n=session['nand'];expected=n.get('expected') or {}
+        details.append(('NAND ölçüm yöntemi ve kapsamı', [
+            'Beyan edilen kontrolcü: ' + str(expected.get('controller') or 'Beyan yok'),
+            'Okunan kontrolcü: ' + str(n.get('controller') or 'Tespit edilemedi'),
+            'Beyan edilen NAND: ' + str(expected.get('manufacturer','')) + ' / ' + str(expected.get('nand_model','')),
+            'Yöntem: ' + str(n.get('method') or 'Desteklenmiyor / yanıt alınamadı'),
+            'Tarama kapsamı: ' + ('Planlanan kimlik sorguları tamamlandı.' if n.get('scan_complete') else 'Eksik / kısmi; bütün banklar doğrulanmadı.'),
+            'Kontrolcü karşılaştırması: ' + nand_status(n.get('controller_comparison')),
+            'NAND üreticisi karşılaştırması: ' + nand_status(n.get('manufacturer_comparison')),
+            'NAND model/nesil karşılaştırması: ' + nand_status(n.get('model_comparison')),
+            'Ham özel komut yanıtları session.json içindeki nand.responses alanındadır; hücre türü hızdan veya ürün kodundan tahmin edilmez.'
+        ] + n.get('errors',[])))
     details.append(('Hata incelemesi', [error_text(session)]))
     details.append(('Notlar', session.get('warnings', []) + [
         temperatures.get('method', 'Sıcaklık sensörü bilgisi alınamamış olabilir.'),
@@ -136,3 +160,20 @@ def smart_rows(session):
     def value(x):return 'Ölçülemedi' if x is None else str(x)
     return [['SMART göstergesi', 'Önce', 'Sonra', 'Değişim', 'Yorum']] + [
         [r['label'], value(r['before']), value(r['after']), value(r['delta']), r['state']] for r in comparison_rows(session)]
+
+
+def nand_status(value):
+    return {'MATCH':'Okunan kimlikler beyanla uyumlu (deneysel)', 'MISMATCH':'Beyanla uyuşmazlık bulundu',
+        'PARTIAL':'Okunan kimlikte uyumlu; kapsam kısmi', 'UNKNOWN':'Doğrulanamadı',
+        'NOT-LISTED':'Beklenen numune kaydı yok'}.get(value,'Doğrulanamadı')
+
+
+def nand_rows(session):
+    rows=[['NAND bankı / kimlik', 'Üretici', 'TLC / QLC', 'NAND modeli', 'Çözümleme']]
+    for b in session.get('nand',{}).get('banks',[]):
+        method={'full-six-byte-database-match':'Tam 6 bayt eşleşmesi', 'vendor-id-cell-field':'Flash ID hücre alanı',
+            'known-ymtc-id-exception':'Tanımlı YMTC kimliği'}.get(b.get('decoding'),'Bilinmeyen kimlik')
+        rows.append([str(b.get('bank',''))+' / '+str(b.get('flash_id','')),b.get('manufacturer') or 'Bilinmiyor',
+            b.get('cell_type') or 'Bilinmiyor',b.get('nand_model') or 'Doğrulanamadı',method])
+    if len(rows)==1:rows.append(['Kimlik alınamadı','Bilinmiyor','Bilinmiyor','Doğrulanamadı','Özel komut desteklenmiyor / çalışmadı'])
+    return rows

@@ -209,6 +209,14 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
             session['smart_before'] = before
             from .connection import connection_info
             session['connection'] = connection_info(device.path, before)
+            from .nand import probe, sample_for
+            expected = sample_for(settings.target.serial)
+            if expected and not settings.laboratory:
+                publish(phase='NAND kimliği / TLC–QLC kontrolü', event_kind='begin', mib_per_s=0)
+                session['nand'] = probe(device, expected)
+                if session['nand']['comparison'] != 'MATCH':
+                    session['warnings'].append('NAND bileşen kontrolü tam doğrulanmadı veya beyanla uyuşmuyor; raporu inceleyin.')
+                device.boundary()
             if settings.idle_observation_seconds and before['temperature_c'] is not None:
                 smart(device, 'boşta')
                 publish(phase='Boşta sıcaklık gözlemi', event_kind='update', mib_per_s=0)

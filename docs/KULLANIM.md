@@ -1,3 +1,5 @@
+[0.9 NAND / TLC–QLC kontrolü ve kapsamı](NAND-TESPITI.md)
+
 [0.8 grafik, SMART ve rapor arşivi güncellemesi](GUNCELLEME-0.8.md)
 
 # VEDT kullanım kılavuzu
