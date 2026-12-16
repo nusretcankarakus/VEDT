@@ -6,6 +6,10 @@ Türkçe arayüz ve raporlarla HDD/SSD testi için geliştirilen açık kaynak t
 
 **0.9 tam birleşik USB imajı:** Linux test sistemi, güncel WinPE ve Windows kurulum kaynağı tek pakette. [İndirme, Rufus adımları ve doğrulama](docs/TAM-IMAJ-0.9.md). Önceki sürümleri sırayla kurmak gerekmez.
 
+## 0.9.1 — disk keşfi ve boş test düzeltmesi
+
+Eksik kimlik alanları (seri/model/WWN/kapasite) ekranda ve kayıtta açıkça gösterilir. Uygun hedef yoksa test başlatılmadı olarak kaydedilir; boş kuyruk tamamlandı sayılmaz. Yarım işte hedef bulunmazsa yeniden silme onayı istenmez, keşif ayrıntıları USB’ye kaydedilir. **Mevcut USB güncellemesidir; Rufus ile yeniden yazmayın.** [İndirme ve kurulum](docs/GUNCELLEME-0.9.1.md).
+
 ## 0.9 — NAND / TLC–QLC incelemesi
 
 Yerel seri numaralı numune profiline göre, desteklenen MAP1202 / MAS1102 / SMI tanı yanıtlarından NAND kimliği okuma ve TLC/QLC çözümleme eklendi. Beklenen beyan ile okunan kimlikler ayrı raporlanır; eksik/kısmi kimlikler başarılı uygunluk sayılmaz. İlk fiziksel numune doğrulaması henüz yapılmadı. SMI yolu kısmi; BiCS nesli ve kesin kontrolcü revizyonu her durumda okunamaz. [Yöntemler, güncelleme ve kapsam](docs/NAND-TESPITI.md). Genel kaynak dağıtımında müşteri numune profili bulunmaz; örnek profil vardır.

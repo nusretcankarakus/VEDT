@@ -14,7 +14,7 @@ from .device import SafetyError, active_users, descendants, identity, inventory,
 from .language import status_text
 from .raw import RawSettings, persistent_reports, run_raw
 from .report import write_report
-from .safety import Authorization
+from .safety import Authorization, Identity, missing_identity_fields
 
 
 def plan(data, physical_paths=None):
@@ -38,7 +38,11 @@ def plan(data, physical_paths=None):
                 select_target(data, Authorization(target, True))
                 candidates.append(target)
             except (SafetyError, ValueError, KeyError, OSError) as exc:
-                skipped.append({'path': path, 'reason': str(exc)})
+                details = {'serial': str(node.get('serial') or '').strip(),
+                           'model': str(node.get('model') or '').strip(),
+                           'size_bytes': node.get('size'), 'wwn': str(node.get('wwn') or '').strip()}
+                skipped.append({'path': path, 'reason': str(exc), 'identity': details,
+                                'missing_identity_fields': missing_identity_fields(Identity(**details))})
     # Duplicate world-wide identities can denote aliases/multipath: fail closed.
     accepted = []
     for target in candidates:
@@ -47,6 +51,16 @@ def plan(data, physical_paths=None):
         else:
             accepted.append(target)
     return sorted(accepted, key=lambda t: (t.serial, t.wwn)), skipped
+
+
+def show_skipped(skipped):
+    print('\033[1;33mTESTE ALINMAYAN AYGITLAR\033[0m', flush=True)
+    for row in skipped:
+        print(f"  {clean(row.get('path', row.get('serial', 'Aygıt')))}: {clean(row['reason'])}", flush=True)
+        details = row.get('identity')
+        if details:
+            print('    ' + ' | '.join(label + ': ' + clean(str(details.get(key) or 'OKUNAMADI'))
+                  for key, label in (('model', 'Model'), ('serial', 'Seri'), ('wwn', 'WWN'), ('size_bytes', 'Kapasite (bayt)'))), flush=True)
 
 
 def checkpoint(reports, record):
@@ -63,10 +77,13 @@ def checkpoint(reports, record):
                    for row in record['results'])
     skipped = ''.join('<li>' + escape(str(r.get('path', r.get('serial', 'Aygıt')))) + ': ' +
                       escape(r['reason']) + '</li>' for r in record['skipped'])
-    (reports / 'index.html').write_text('<!doctype html><html lang="tr"><meta charset="utf-8">'
+    (reports / 'toplu-sonuc.html').write_text('<!doctype html><html lang="tr"><meta charset="utf-8">'
         '<title>VEDT toplu sonuç</title><style>body{font:18px system-ui;background:#0c1e32;color:#e3eef7;padding:30px}'
         'td{padding:12px;border-bottom:1px solid #3b5877}a{color:#51d6f5}h1{color:#73e7a3}</style>'
-        '<h1>VEDT — Toplu test sonucu</h1><table><tr><th>Seri numarası</th><th>Test sonucu</th>'
+        '<h1>VEDT — Toplu test sonucu</h1><p>' +
+        ('Test başlatılmadı: uygun dahili hedef yok.' if record.get('status') == 'NOT_STARTED' else
+         'Toplu işlem tamamlandı.' if record.get('complete') else 'Toplu işlem tamamlanmadı.') +
+        '</p><table><tr><th>Seri numarası</th><th>Test sonucu</th>'
         '<th>USB raporu</th><th>Hedefteki rapor</th></tr>' + rows + '</table><h2>Korunan / atlanan aygıtlar</h2>' +
         '<ul>' + skipped + '</ul></html>', encoding='utf-8')
     from .archive import build_index
@@ -89,8 +106,11 @@ def run_batch(reports, *, boot_usb_verified=False, numbering_reports=None):
     settle()
     queue, skipped = plan(inventory())
     record = {'started_at': datetime.now(timezone.utc).isoformat(), 'policy': 'all-internal-destroy',
-              'queue': [asdict(t) for t in queue], 'skipped': skipped, 'results': [], 'complete': False}
+              'queue': [asdict(t) for t in queue], 'skipped': skipped, 'results': [], 'complete': False,
+              'status': 'RUNNING' if queue else 'NOT_STARTED'}
     checkpoint(reports, record)
+    if skipped:
+        show_skipped(skipped)
     for index, target in enumerate(queue, 1):
         print(f'\033[1;97;44m DİSK {index} / {len(queue)} — {clean(target.serial)} \033[0m', flush=True)
         persistent_reports(reports)  # Stop rather than erase without USB report capacity.
@@ -118,7 +138,8 @@ def run_batch(reports, *, boot_usb_verified=False, numbering_reports=None):
         if session['status'] == 'CANCELLED' or session.get('worker_may_still_be_running'):
             record['stopped'] = True
             break
-    record['complete'] = len(record['results']) == len(queue)
+    record['complete'] = bool(queue) and len(record['results']) == len(queue) and not record.get('stopped', False)
+    record['status'] = 'COMPLETED' if record['complete'] else 'INCOMPLETE' if queue else 'NOT_STARTED'
     from .deployment import prepare_plan
     prepare_plan(reports, record)
     checkpoint(reports, record)

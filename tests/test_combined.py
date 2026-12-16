@@ -106,6 +106,22 @@ def test_unattended_restart_never_accepts_implicit_consent(tmp_path, monkeypatch
     assert list(tmp_path.iterdir()) == []
 
 
+def test_empty_restart_shows_diagnostics_without_asking_to_erase(tmp_path, monkeypatch, capsys):
+    from disktest import batch, device
+    reports = media(tmp_path)
+    monkeypatch.setattr(combined.os, 'sync', lambda: None, raising=False)
+    monkeypatch.setattr(device, 'settle', lambda: None)
+    monkeypatch.setattr(device, 'inventory', lambda: {'blockdevices': []})
+    monkeypatch.setattr(batch, 'plan', lambda _: ([], [{'path': '/dev/sda', 'reason': 'Eksik: WWN'}]))
+    def no_prompt(_):
+        raise AssertionError('No target must not ask for destructive consent')
+    with pytest.raises(ValueError, match='Test başlatılmadı'):
+        combined.request_restart(reports, {'job_id': 'b' * 24}, [], no_prompt)
+    assert 'WWN' in capsys.readouterr().out
+    assert json.loads((reports / 'disk-kesif.json').read_text(encoding='utf-8'))['status'] == 'NOT_STARTED'
+    assert not (reports / 'jobs').exists()
+
+
 def test_confirmed_restart_creates_new_job_keeps_evidence_and_counter(tmp_path, monkeypatch):
     from disktest import batch
     reports=media(tmp_path)

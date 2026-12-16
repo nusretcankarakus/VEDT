@@ -16,6 +16,14 @@ class Authorization:
     allow_destroy: bool = False
 
 
+def missing_identity_fields(target: Identity) -> list[str]:
+    missing = [label for name, label in (('serial', 'seri numarası'), ('model', 'model'), ('wwn', 'WWN'))
+               if not isinstance(getattr(target, name), str) or not getattr(target, name).strip()]
+    if type(target.size_bytes) is not int or target.size_bytes <= 0:
+        missing.append('kapasite')
+    return missing
+
+
 def validate_identity(auth: Authorization, candidates: list[Identity], *,
                       protected: list[Identity], in_use: bool, inventory_complete: bool) -> Identity:
     if not inventory_complete:
@@ -23,8 +31,9 @@ def validate_identity(auth: Authorization, candidates: list[Identity], *,
     if not auth.allow_destroy:
         raise ValueError("Veri silme yetkisi yok.")
     wanted = auth.target
-    if not wanted.serial.strip() or not wanted.model.strip() or wanted.size_bytes <= 0 or not wanted.wwn.strip():
-        raise ValueError("Otomatik mod için seri, model, kapasite ve WWN zorunlu.")
+    missing = missing_identity_fields(wanted)
+    if missing:
+        raise ValueError('Otomatik mod için eksik/geçersiz kimlik alanları: ' + ', '.join(missing) + '.')
     # Matching duplicate serials are ambiguous even if other fields differ.
     same_serial = [c for c in candidates if c.serial.strip() == wanted.serial.strip()]
     if len(same_serial) != 1 or same_serial[0] != wanted:

@@ -79,6 +79,16 @@ def request_restart(reports, active, targets, read=None):
         if not sys.stdin.isatty():
             return False
         read = input
+    if not targets:
+        from .batch import plan, show_skipped
+        from .device import inventory, settle
+        settle()
+        data = inventory()
+        _, skipped = plan(data)
+        save(Path(reports) / 'disk-kesif.json', {'status': 'NOT_STARTED', 'skipped': skipped,
+                                               'blockdevices': data.get('blockdevices', [])})
+        show_skipped(skipped)
+        raise ValueError('Test başlatılmadı: yeniden başlatılacak uygun dahili disk yok. Ayrıntılar: reports/disk-kesif.json. Eski iş korundu.')
     print('\033[1;33mÖnceki iş tamamlanmadı. Eski kayıtlar korunuyor.\033[0m', flush=True)
     print('R + Enter: bütün uygun dahili diskleri BAŞTAN test et. N + Enter: dur.', flush=True)
     for target in targets:
@@ -90,8 +100,6 @@ def request_restart(reports, active, targets, read=None):
             return False
     except (EOFError, KeyboardInterrupt):
         return False
-    if not targets:
-        raise ValueError('Yeniden başlatılacak uygun dahili disk yok.')
     job = Path(reports) / 'jobs' / active['job_id']
     job.mkdir(parents=True, exist_ok=True)
     save(job / ('yeniden-baslatma-' + secrets.token_hex(6) + '.json'),

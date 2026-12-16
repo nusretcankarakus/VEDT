@@ -44,3 +44,39 @@ def test_duplicate_wwn_is_not_two_independent_targets():
     data['blockdevices'][2]['wwn'] = data['blockdevices'][1]['wwn']
     queue, _ = plan(data, paths(data))
     assert queue == []
+
+
+def test_missing_wwn_is_recorded_and_shown(capsys):
+    from disktest.batch import show_skipped
+    data = graph()
+    data['blockdevices'][1]['wwn'] = ''
+    queue, skipped = plan(data, paths(data))
+    assert [target.serial for target in queue] == ['NVME']
+    row = next(row for row in skipped if row['path'] == '/dev/sdb')
+    assert row['missing_identity_fields'] == ['WWN']
+    assert row['identity']['serial'] == 'SATA'
+    show_skipped([row])
+    output = capsys.readouterr().out
+    assert 'WWN: OKUNAMADI' in output and 'Seri: SATA' in output
+
+
+def test_empty_batch_never_completes_or_starts_raw_io(tmp_path, monkeypatch):
+    import json
+    import shutil
+    from disktest import batch
+    monkeypatch.setattr(batch, 'persistent_reports', lambda _: None)
+    monkeypatch.setattr(batch, 'settle', lambda: None)
+    monkeypatch.setattr(batch, 'inventory', lambda: {'blockdevices': []})
+    monkeypatch.setattr(shutil, 'which', lambda _: '/mock/tool')
+    monkeypatch.setattr(batch.os, 'sync', lambda: None, raising=False)
+    def forbidden(*args, **kwargs):
+        raise AssertionError('No target may reach raw I/O or dashboard')
+    monkeypatch.setattr(batch, 'run_raw', forbidden)
+    monkeypatch.setattr(batch, 'Dashboard', forbidden)
+    result = batch.run_batch(tmp_path, boot_usb_verified=True)
+    assert result['complete'] is False and result['status'] == 'NOT_STARTED'
+    assert result['results'] == []
+    assert json.loads((tmp_path / 'toplu-sonuc.json').read_text(encoding='utf-8'))['complete'] is False
+    assert 'Test başlatılmadı' in (tmp_path / 'index.html').read_text(encoding='utf-8')
+    assert 'Test başlatılmadı' in (tmp_path / 'toplu-sonuc.html').read_text(encoding='utf-8')
+    assert json.loads((tmp_path / 'windows-hazirlik.json').read_text(encoding='utf-8'))['targets'] == []

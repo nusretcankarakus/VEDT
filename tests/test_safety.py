@@ -48,3 +48,11 @@ def test_boot_disk_and_active_or_unknown_topology_blocks(kwargs):
 def test_no_authorization_blocks():
     with pytest.raises(ValueError):
         validate(Authorization(DISK))
+
+
+def test_missing_fields_are_named_without_inventing_values():
+    with pytest.raises(ValueError, match='WWN') as exc:
+        validate(Authorization(replace(DISK, wwn=''), True))
+    assert 'seri numarası' not in str(exc.value)
+    with pytest.raises(ValueError, match='seri numarası, model, WWN, kapasite'):
+        validate(Authorization(Identity('', '', 0, ''), True))
