@@ -29,6 +29,8 @@
       "0.8",
       "0.9"
     ],
-    "Drive_uploaded": false
+    "Drive_uploaded": true,
+    "Drive_file_id": "1jyX51XE3wVBusmSuDtlOwTdCWY0tPm2T",
+    "Drive_sha256_verified": true
   }
 }

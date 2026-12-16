@@ -2,6 +2,8 @@
 
 Bu paket mevcut USB için güncellemedir. Birleşik imaj değildir; Rufus kullanılmaz. 0.5–0.9 USB’lerden doğrudan uygulanabilir.
 
+[0.9.1 güncellemesini indir — yaklaşık 850 MiB](https://drive.google.com/file/d/1jyX51XE3wVBusmSuDtlOwTdCWY0tPm2T/view?usp=drivesdk)
+
 ## Kurulum
 
 1. [Drive sürüm klasöründen](https://drive.google.com/drive/folders/1jhm70ZRFvDzygHyTDAkBl_MCeJ69FVtC?usp=sharing) `VEDT-0.9.1-USB-GUNCELLEME.zip` dosyasını indirin.
