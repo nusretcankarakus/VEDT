@@ -4,6 +4,8 @@ Türkçe arayüz ve raporlarla HDD/SSD testi için geliştirilen açık kaynak t
 
 **Geliştirme sürümüdür. Ham disk testleri hedef diskin bütün verilerini siler.** Otomatik mod, açılış USB'si dışındaki uygun dahili diskleri sırayla seçer. Birleşik geliştirme imajı oluşturuldu; fiziksel donanım kabulü ve yeni Windows akışının tam kurulum kabulü henüz tamamlanmadı.
 
+**0.9 tam birleşik USB imajı:** Linux test sistemi, güncel WinPE ve Windows kurulum kaynağı tek pakette. [İndirme, Rufus adımları ve doğrulama](docs/TAM-IMAJ-0.9.md). Önceki sürümleri sırayla kurmak gerekmez.
+
 ## 0.9 — NAND / TLC–QLC incelemesi
 
 Yerel seri numaralı numune profiline göre, desteklenen MAP1202 / MAS1102 / SMI tanı yanıtlarından NAND kimliği okuma ve TLC/QLC çözümleme eklendi. Beklenen beyan ile okunan kimlikler ayrı raporlanır; eksik/kısmi kimlikler başarılı uygunluk sayılmaz. İlk fiziksel numune doğrulaması henüz yapılmadı. SMI yolu kısmi; BiCS nesli ve kesin kontrolcü revizyonu her durumda okunamaz. [Yöntemler, güncelleme ve kapsam](docs/NAND-TESPITI.md). Genel kaynak dağıtımında müşteri numune profili bulunmaz; örnek profil vardır.
