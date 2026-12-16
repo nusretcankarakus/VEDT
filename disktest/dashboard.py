@@ -1,6 +1,7 @@
 """Navy graphical screen with a readable terminal fallback."""
 from __future__ import annotations
 import os
+import json
 import shutil
 import sys
 import time
@@ -25,6 +26,10 @@ class Dashboard:
         self.last_paint = -1e30
         self.display = self.renderer = None
         self.graphics_attempted = False
+        self.job = None
+        self.saved_at = -1e30
+        self.saved_phase = None
+        self.save_error = False
         global _latest
         if _latest is not None:
             _latest.close()
@@ -44,6 +49,17 @@ class Dashboard:
         if row.get('event_kind') == 'update' and now-self.last_paint < 1:
             return
         self.last_paint = now
+        if self.job and (now-self.saved_at >= 30 or self.saved_phase != row.get('stage') or row.get('final_status')):
+            self.saved_at, self.saved_phase = now, row.get('stage')
+            try:
+                with (self.job/'ilerleme.json.tmp').open('w', encoding='utf-8') as out:
+                    json.dump(dict(row, serial=self.target.serial, timestamp=time.time()), out, ensure_ascii=False)
+                    out.flush()
+                    os.fsync(out.fileno())
+                os.replace(self.job/'ilerleme.json.tmp', self.job/'ilerleme.json')
+                self.save_error = False
+            except OSError:
+                self.save_error = True
         if not self.graphics_attempted:
             self.graphics_attempted = True
             if self.terminal and sys.platform == 'linux' and os.environ.get('VEDT_FRAMEBUFFER') == '1':
@@ -84,22 +100,42 @@ class Dashboard:
         states = row.get('stage_states') or [{'name': name, 'status': 'PENDING'} for name in STAGES]
         labels = {'PENDING':'Bekliyor', 'RUNNING':'Çalışıyor', 'PASS':'Tamamlandı',
                   'FAIL':'Başarısız', 'STOPPED':'Durduruldu'}
-        lines = [self.color(line(' VEDT — Vektron Elektronik Disk Test'), '1;97;44'),
-                 self.color('─'*width, '34'), line('Model: '+self.target.model),
-                 line('Seri no: '+self.target.serial),
-                 line(f'Kapasite: {self.target.size_bytes/1024**3:.1f} GiB'), '',
+        def bar(title, value):
+            length = max(8, min(60, width-20))
+            done = int(length * min(100, max(0, value or 0)) / 100)
+            amount = f'%{value:.2f}' if value is not None else '...'
+            return self.color(line(f'{title:7} ['+'#'*done+'-'*(length-done)+'] '+amount), '1;36')
+
+        final = row.get('final_status')
+        index = row.get('stage_index')
+        if index is None:
+            count = sum(s['status']=='PASS' for s in states)
+            heading = f'{count}/{len(states)} tamamlandı'
+        else:
+            heading = f'Adım {index+1}/{len(states)}  |  Sonraki adım sayısı: {len(states)-index-1}'
+        pulse = status_text(final) if final else 'CANLI ' + '|/-\\'[int(row.get('elapsed_seconds', 0)) % 4]
+        volume = row.get('stage_bytes', 0)/1e9
+        lines = [self.color(line(f' VEDT  |  Vektron Elektronik Disk Test    {pulse}'), '1;97;44'),
+                 line(f'Seri: {self.target.serial}   Kapasite: {self.target.size_bytes/1e9:.2f} GB'),
+                 line('Model: '+self.target.model),
+                 self.color(line(heading), '1;33'),
                  self.color(line(stage), '1;37'),
-                 self.color(line('['+'█'*int((percent or 0)*.35)+'░'*(35-int((percent or 0)*.35))+'] '+progress), '34'),
-                 line(f'Hız: {speed:.1f} MiB/sn    Sıcaklık: {temperature}'), '',
-                 line(f'AŞAMA    Geçen: {stage_time}    Tahmini kalan: {stage_eta}'),
-                 line(f'6 AŞAMA  Geçen: {elapsed}    Tahmini kalan: {total_eta}'), '',
-                 self.color('TEST AŞAMALARI', '1;37')]
+                 bar('Aşama', percent),
+                 line(f'Geçen: {stage_time}    Tahmini kalan: {stage_eta}'),
+                 line(f'Hız: {speed:.1f} MiB/sn    Sıcaklık: {temperature}    İşlenen: {volume:.3f} GB'),
+                 bar('Toplam', row.get('overall_percent')),
+                 line(f'6 aşama geçen: {elapsed}    Tahmini kalan: {total_eta}')]
         for i, item in enumerate(states):
             status = item['status']
-            color = {'PASS':'32','RUNNING':'1;37','FAIL':'31','STOPPED':'33'}.get(status,'90')
-            lines.append(self.color(line(f"{i+1:02}  {item['name']} — {labels.get(status,status)}"), color))
-        lines += ['', self.color(line('Ctrl+C: durdur · Kalan süreler tahminidir.'), '90')]
-        self.stream.write('\x1b[H\x1b[2J'+'\n'.join(lines)+'\n')
+            color = {'PASS':'1;32','RUNNING':'1;36','FAIL':'1;31','STOPPED':'1;33'}.get(status,'90')
+            eta = item.get('estimated_seconds')
+            suffix = '  ~'+duration(eta) if eta is not None else ''
+            lines.append(self.color(line(f"{i+1:02}  {labels.get(status,status):12} {item['name']}"+suffix), color))
+        if self.save_error:
+            lines.append(self.color('USB ara kaydı yazılamadı.', '1;31'))
+        if not final:
+            lines.append(self.color(line('Ctrl+C: testi durdur   |   Toplam süre bu diske aittir.'), '33'))
+        self.stream.write('\x1b[H'+'\x1b[K\n'.join(lines)+'\x1b[K\x1b[J')
         self.stream.flush()
 
     def finish(self, session, directory):

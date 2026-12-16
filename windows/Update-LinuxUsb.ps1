@@ -17,7 +17,7 @@ if ($hasGrub) {
     $grubSource = Join-Path $PackageRoot 'grub.cfg'
     if ((Hash $grubSource) -ne $manifest.grub_new_sha256) { throw 'Paketin acilis ayari bozuk.' }
 }
-Write-Host 'VEDT 0.9.3 - USB guncellemesi' -ForegroundColor Cyan
+Write-Host "VEDT $($manifest.version) - USB guncellemesi" -ForegroundColor Cyan
 Write-Host 'Raporlar, numarator ve Windows dosyalari korunur.'
 Get-Volume | Where-Object FileSystemLabel -eq 'DTLIVE' | Format-Table DriveLetter,FileSystemLabel,SizeRemaining
 if (-not $DriveLetter) { $DriveLetter = Read-Host 'DTLIVE bolumunun harfini yazin (ornek E)' }

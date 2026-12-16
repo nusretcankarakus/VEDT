@@ -37,7 +37,7 @@ class Progress:
         for i, name in enumerate(STAGES):
             source = by_name.get(name, {})
             state = {'name': name, 'status': source.get('status', 'PENDING'),
-                     'bytes': source.get('bytes', 0), 'seconds': source.get('seconds', 0)}
+                     'bytes': source.get('observed_bytes', source.get('bytes', 0)), 'seconds': source.get('seconds', 0)}
             if i == index:
                 state['bytes'] = min(self.expected[i], max(state['bytes'], completed))
                 state['seconds'] = max(state['seconds'], stage_elapsed)
@@ -103,6 +103,8 @@ class Progress:
             overall_eta = 0 if final_status in ('PASS', 'WARNING') else None
         if failed:
             overall_eta = stage_eta = None
+        elif states[5]['status'] == 'PENDING' and full_rates.get(3):
+            states[5]['estimated_seconds'] = self.expected[5] / full_rates[3]
         done = sum(min(self.expected[i], max(0, row['bytes'])) for i, row in enumerate(states))
         total = sum(self.expected)
         return {'stage': current or phase or 'Başlangıç kontrolleri',

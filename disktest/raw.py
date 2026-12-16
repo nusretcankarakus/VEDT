@@ -205,6 +205,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
             session['device_path'] = str(device.path)
             session['logical_sector_bytes'] = device.logical_sector
             session['native_ids'] = device.native_ids()
+            publish(phase='SMART sağlık bilgileri okunuyor', event_kind='begin', mib_per_s=0)
             before = smart(device)
             session['smart_before'] = before
             from .connection import connection_info
@@ -327,6 +328,9 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
                     raise
                 finally:
                     row['seconds'] = time.monotonic() - stage_started[name]
+                    if row['status'] in ('FAIL', 'STOPPED') and completed_before+live_count > row['bytes']:
+                        row['observed_bytes'] = completed_before+live_count
+                        row['observed_mib_per_s'] = row['observed_bytes']/1024**2/max(row['seconds'], 1e-9)
                     publish(name, max(row['bytes'], completed_before+live_count), event_kind='end',
                             mib_per_s=row['mib_per_s'])
 

@@ -11,7 +11,8 @@ from disktest.storage import report_store
 
 
 def configure_console():
-    os.environ.setdefault('VEDT_FRAMEBUFFER', '1')
+    # Some GPUs accept framebuffer writes without displaying the new image.
+    os.environ['VEDT_FRAMEBUFFER'] = '0'
     try:
         width, height = map(int, Path('/sys/class/graphics/fb0/virtual_size').read_text().strip().split(','))
     except (OSError, ValueError):

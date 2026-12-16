@@ -145,8 +145,9 @@ def sections(session):
 
 def stage_rows(session):
     return [['Test aşaması', 'Sonuç', 'İşlenen MiB', 'Süre (sn)', 'Hız (MiB/sn)']] + [
-        [row['name'], status_text(row['status']), f"{row.get('bytes', 0) / 1024**2:.2f}",
-         f"{row['seconds']:.2f}", f"{row['mib_per_s']:.2f}"] for row in session['stages']]
+        [row['name'] + (' (aygıt sayacı)' if 'observed_bytes' in row else ''), status_text(row['status']),
+         f"{row.get('observed_bytes', row.get('bytes', 0)) / 1024**2:.2f}",
+         f"{row['seconds']:.2f}", f"{row.get('observed_mib_per_s', row['mib_per_s']):.2f}"] for row in session['stages']]
 
 
 def temperature_rows(session):

@@ -6,6 +6,12 @@ Türkçe arayüz ve raporlarla HDD/SSD testi için geliştirilen açık kaynak t
 
 **0.9 tam birleşik USB imajı:** Linux test sistemi, güncel WinPE ve Windows kurulum kaynağı tek pakette. [İndirme, Rufus adımları ve doğrulama](docs/TAM-IMAJ-0.9.md). Önceki sürümleri sırayla kurmak gerekmez.
 
+## 0.9.4 — renkli metin ekranı
+
+**Yalnızca 0.9.3 yüklü USB için.** [Drive klasöründen](https://drive.google.com/drive/folders/1jhm70ZRFvDzygHyTDAkBl_MCeJ69FVtC?usp=sharing) `VEDT-0.9.4-USB-GUNCELLEME.zip` dosyasını indirin. [Kurulum ve doğrulama](docs/GUNCELLEME-0.9.4.md)
+
+Test ekranı aktif adımı, sonrasında kaç adım kaldığını, hız ve sıcaklığı gösterir. Aşama ve toplam süre tahminleri ayrı sunulur. Metin panelinin fiziksel test bilgisayarındaki görüntüsü henüz doğrulanmadı.
+
 ## 0.9.3 — çıkarılabilir USB’de güncelleme düzeltmesi
 
 DTESP’ye sürücü harfi atama gereği kaldırıldı. Windows dosyayı aynı USB’deki DTPAYLOAD’a hazırlar; Linux açılışında doğrulanmış eski WinPE yedeği alınır ve EFI güncellenir. Bölüm türü değiştirilmez. [0.9.2 klasörüne uygulanacak düzeltme ve adımlar](docs/GUNCELLEME-0.9.3.md).
