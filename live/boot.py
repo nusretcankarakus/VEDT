@@ -67,6 +67,8 @@ def main():
         if not persistent:
             print('\033[1;31mAçılış USB rapor alanı doğrulanamadı. Hiçbir diske yazılmadı.\033[0m')
             return 2
+        from disktest.usb_update import apply_staged
+        apply_staged(store)
         if 'disktest.batchcheck=1' not in Path('/proc/cmdline').read_text().split():
             from disktest.combined import run
             if run(store):

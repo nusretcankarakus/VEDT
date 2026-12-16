@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "disktest86"
-version = "0.9.2.dev0"
+version = "0.9.3.dev0"
 description = "VEDT - Vektron Elektronik Disk Test"
 license = {file = "LICENSE"}
 requires-python = ">=3.11"

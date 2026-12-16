@@ -6,6 +6,10 @@ Türkçe arayüz ve raporlarla HDD/SSD testi için geliştirilen açık kaynak t
 
 **0.9 tam birleşik USB imajı:** Linux test sistemi, güncel WinPE ve Windows kurulum kaynağı tek pakette. [İndirme, Rufus adımları ve doğrulama](docs/TAM-IMAJ-0.9.md). Önceki sürümleri sırayla kurmak gerekmez.
 
+## 0.9.3 — çıkarılabilir USB’de güncelleme düzeltmesi
+
+DTESP’ye sürücü harfi atama gereği kaldırıldı. Windows dosyayı aynı USB’deki DTPAYLOAD’a hazırlar; Linux açılışında doğrulanmış eski WinPE yedeği alınır ve EFI güncellenir. Bölüm türü değiştirilmez. [0.9.2 klasörüne uygulanacak düzeltme ve adımlar](docs/GUNCELLEME-0.9.3.md).
+
 ## 0.9.2 — WWN isteğe bağlı; NAND bilgileri rapor içindir
 
 WWN okunamaması tek başına test engeli değildir. TLC/QLC, NAND ve kontrolcü bilgileri okunursa raporlanır; belirsiz/kısmi/uyuşmayan sonuçlar test veya Windows kurulumunu tek başına engellemez. Veri testi ve SMART sağlık kontrolleri korunur. [0.9/0.9.1 USB güncellemesi — Linux + WinPE](docs/GUNCELLEME-0.9.2.md). Her SSD’de NAND tespiti garanti değildir.

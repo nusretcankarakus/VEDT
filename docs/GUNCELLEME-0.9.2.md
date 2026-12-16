@@ -1,5 +1,7 @@
 # VEDT 0.9.2 — WWN isteğe bağlı, NAND bilgisi rapor içindir
 
+**Çıkarılabilir USB’de DTESP harfi atanamıyorsa bu eski yönergeyi zorlamayın; [0.9.3 düzeltmesini](GUNCELLEME-0.9.3.md) uygulayın.**
+
 Bu paket, 0.9 tam imajından hazırlanmış USB’ye veya onun 0.9.1 güncellemesine uygulanır. Full imaj değildir; Rufus ile yeniden yazılmaz. Linux ve WinPE uygulama kuralları birlikte güncellenir. Raporlar, numaratör, eski işler ve Windows kurulum kaynağı korunur.
 
 ## Değişiklikler

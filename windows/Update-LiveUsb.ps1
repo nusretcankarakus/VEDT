@@ -1,145 +1,63 @@
 #Requires -Version 5.1
-param([string]$DriveLetter, [string]$PackageRoot = $PSScriptRoot, [string]$EspDriveLetter)
+param([string]$DriveLetter, [string]$PackageRoot = $PSScriptRoot)
 $ErrorActionPreference = 'Stop'
 function Hash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
 $manifest = Get-Content -LiteralPath (Join-Path $PackageRoot 'update.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($manifest.schema_version -ne 1 -or $manifest.file -ne 'filesystem.squashfs' -or
-    $manifest.new_sha256 -notmatch '^[a-f0-9]{64}$' -or $manifest.old_sha256 -notmatch '^[a-f0-9]{64}$') { throw 'Guncelleme manifesti gecersiz.' }
-$accepted = @($manifest.old_sha256)
-if ($manifest.accepted_old_sha256) { $accepted += @($manifest.accepted_old_sha256) }
-foreach ($value in $accepted) { if ($value -notmatch '^[a-f0-9]{64}$') { throw 'Kaynak surum ozeti gecersiz.' } }
-$allowed = $accepted + @($manifest.new_sha256)
-$source = Join-Path $PackageRoot 'filesystem.squashfs'
-if ((Get-Item -LiteralPath $source).Length -ne $manifest.bytes -or (Hash $source) -ne $manifest.new_sha256) { throw 'Paket eksik veya bozuk. USB degistirilmedi.' }
-$hasGrub = [bool]$manifest.grub_file
-if ($hasGrub) {
-    if ($manifest.grub_file -ne 'grub.cfg' -or $manifest.grub_new_sha256 -notmatch '^[a-f0-9]{64}$' -or $manifest.grub_old_sha256 -notmatch '^[a-f0-9]{64}$') { throw 'Acilis ayari manifesti gecersiz.' }
-    $grubSource = Join-Path $PackageRoot 'grub.cfg'
-    if ((Hash $grubSource) -ne $manifest.grub_new_sha256) { throw 'Paketin acilis ayari bozuk.' }
-}
-Write-Host 'VEDT 0.9.2 - USB guncellemesi' -ForegroundColor Cyan
-Write-Host 'Raporlar, numarator ve Windows kurulum kaynagi korunur; pakette varsa WinPE guncellenir.'
+$linux = Get-Content -LiteralPath (Join-Path $PackageRoot 'linux-update.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($manifest.schema_version -ne 1 -or $manifest.stage_folder -ne 'VEDT-UPDATE-0.9.3' -or $manifest.winpe_file -ne 'boot.wim' -or
+    $manifest.winpe_new_sha256 -ne 'c03bba600597e963c376be0731c66e0aaed45690647bc575ccb952e9ea0189a2') { throw 'Guncelleme manifesti gecersiz.' }
+$source = Join-Path $PackageRoot 'boot.wim'
+$linuxSource = Join-Path $PackageRoot 'filesystem.squashfs'
+if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw 'boot.wim bulunamadi. 0.9.3 duzeltmesinin ICERIGINI, cikartilmis 0.9.2 paketinin klasorune kopyalayin ve dosyalari degistirin.' }
+if ((Hash $source) -ne $manifest.winpe_new_sha256 -or (Hash $linuxSource) -ne $linux.new_sha256) { throw 'Paket bozuk; USB degistirilmedi.' }
+Write-Host 'VEDT 0.9.3 - DTESP harfi gerektirmeyen USB guncellemesi' -ForegroundColor Cyan
 Get-Volume | Where-Object FileSystemLabel -eq 'DTLIVE' | Format-Table DriveLetter,FileSystemLabel,SizeRemaining
-if (-not $DriveLetter) { $DriveLetter = Read-Host 'DTLIVE bolumunun harfini yazin (ornek E)' }
+if (-not $DriveLetter) { $DriveLetter = Read-Host 'DTLIVE bolumunun harfini yazin (ornek D)' }
 $DriveLetter = $DriveLetter.Trim().TrimEnd(':').ToUpperInvariant()
 if ($DriveLetter -notmatch '^[A-Z]$' -or ($DriveLetter + ':') -eq $env:SystemDrive) { throw 'Gecersiz surucu.' }
 $volume = Get-Volume -DriveLetter $DriveLetter
-$partition = Get-Partition -DriveLetter $DriveLetter
-$disk = Get-Disk -Number $partition.DiskNumber
-if ($volume.FileSystemLabel -ne 'DTLIVE' -or $volume.FileSystem -ne 'FAT32' -or $disk.BusType -ne 'USB' -or $disk.IsBoot -or $disk.IsSystem -or $disk.IsReadOnly) { throw 'Yazilabilir VEDT USB bolumu dogrulanamadi. Hicbir dosya degistirilmedi.' }
+$disk = Get-Disk -Number (Get-Partition -DriveLetter $DriveLetter).DiskNumber
+if ($volume.FileSystemLabel -ne 'DTLIVE' -or $volume.FileSystem -ne 'FAT32' -or $disk.BusType -ne 'USB' -or $disk.IsBoot -or $disk.IsSystem -or $disk.IsReadOnly) { throw 'VEDT USB dogrulanamadi.' }
 $root = $DriveLetter + ':\'
-$target = Join-Path $root 'live\filesystem.squashfs'
-$checksums = Join-Path $root 'sha256sum.txt'
-$oldHash = Hash $target
-if ($oldHash -notin $allowed) { throw 'USB yazilim ozeti bu paketle desteklenmiyor. USB degistirilmedi.' }
-$originalChecksums = [IO.File]::ReadAllText($checksums, [Text.Encoding]::UTF8)
-$pattern = '(?m)^([a-f0-9]{64})  \./live/filesystem\.squashfs\r?$'
-$rootMatches = [regex]::Matches($originalChecksums, $pattern)
-if ($rootMatches.Count -ne 1 -or $rootMatches[0].Groups[1].Value -notin $allowed) { throw 'USB ozet listesi eslesmiyor.' }
-$grubAlready = $true
-if ($hasGrub) {
-    $grubTarget = Join-Path $root 'boot\grub\grub.cfg'
-    $grubHash = Hash $grubTarget
-    $grubAllowed = @($manifest.grub_old_sha256, $manifest.grub_new_sha256)
-    if ($grubHash -notin $grubAllowed) { throw 'USB acilis ayari taninmiyor. USB degistirilmedi.' }
-    $grubPattern = '(?m)^([a-f0-9]{64})  \./boot/grub/grub\.cfg\r?$'
-    $grubMatches = [regex]::Matches($originalChecksums, $grubPattern)
-    if ($grubMatches.Count -ne 1 -or $grubMatches[0].Groups[1].Value -notin $grubAllowed) { throw 'Acilis ayari ozet kaydi eslesmiyor.' }
-    $grubAlready = $grubHash -eq $manifest.grub_new_sha256 -and $grubMatches[0].Groups[1].Value -eq $manifest.grub_new_sha256
+$oldHash = Hash (Join-Path $root 'live\filesystem.squashfs')
+if ($oldHash -notin (@($linux.old_sha256) + @($linux.accepted_old_sha256) + @($linux.new_sha256))) { throw 'USB Linux surumu desteklenmiyor.' }
+$envPath = Join-Path $root 'boot\grub\grubenv'
+$envBytes = [IO.File]::ReadAllBytes($envPath)
+if ($envBytes.Length -ne 1024 -or -not [Text.Encoding]::ASCII.GetString($envBytes).StartsWith('# GRUB Environment Block')) { throw 'USB acilis kaydi gecersiz.' }
+$payloads = @(Get-Volume | Where-Object { $_.FileSystemLabel -eq 'DTPAYLOAD' -and $_.DriveLetter -and (Get-Partition -DriveLetter $_.DriveLetter).DiskNumber -eq $disk.Number })
+if ($payloads.Count -ne 1 -or $payloads[0].FileSystem -ne 'NTFS') { throw 'Ayni USB uzerindeki DTPAYLOAD bolumu tekil olarak bulunamadi.' }
+$payloadRoot = [string]$payloads[0].DriveLetter + ':\'
+$marker = Get-Content -LiteralPath (Join-Path $payloadRoot 'VEDT-MEDIA.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($marker.schema_version -ne 1 -or $marker.role -ne 'payload' -or $marker.media_id -notmatch '^[a-f0-9]{32}$') { throw 'USB kaynak medya kimligi gecersiz.' }
+$stage = Join-Path $payloadRoot 'VEDT-UPDATE-0.9.3'
+$stagedWim = Join-Path $stage 'boot.wim'
+if (Test-Path -LiteralPath $stage) {
+    if ((Get-Item -LiteralPath $stage).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Hazirlama klasoru baglanti olamaz.' }
 }
-$hasWinpe = [bool]$manifest.winpe_file
-$winpeAlready = $true
-$winpeBackupBytes = 0
-if ($hasWinpe) {
-    if ($manifest.winpe_file -ne 'boot.wim' -or $manifest.winpe_new_sha256 -notmatch '^[a-f0-9]{64}$' -or $manifest.winpe_old_sha256 -notmatch '^[a-f0-9]{64}$') { throw 'WinPE manifesti gecersiz.' }
-    $winpeSource = Join-Path $PackageRoot 'boot.wim'
-    if ((Hash $winpeSource) -ne $manifest.winpe_new_sha256) { throw 'WinPE paketi bozuk. USB degistirilmedi.' }
-    if (-not $EspDriveLetter) {
-        $espCandidates = @(Get-Volume | Where-Object { $_.FileSystemLabel -eq 'DTESP' -and $_.DriveLetter })
-        $sameDiskEsp = @($espCandidates | Where-Object { (Get-Partition -DriveLetter $_.DriveLetter).DiskNumber -eq $disk.Number })
-        if ($sameDiskEsp.Count -eq 1) { $EspDriveLetter = [string]$sameDiskEsp[0].DriveLetter }
-        else { $EspDriveLetter = Read-Host 'Ayni VEDT USB uzerindeki DTESP bolumunun harfini yazin (gorunmuyorsa Disk Yonetiminden harf atayin)' }
-    }
-    $EspDriveLetter = $EspDriveLetter.Trim().TrimEnd(':').ToUpperInvariant()
-    if ($EspDriveLetter -notmatch '^[A-Z]$' -or $EspDriveLetter -eq $DriveLetter -or ($EspDriveLetter + ':') -eq $env:SystemDrive) { throw 'DTESP harfi gecersiz.' }
-    $espVolume = Get-Volume -DriveLetter $EspDriveLetter
-    if ($espVolume.FileSystemLabel -ne 'DTESP' -or $espVolume.FileSystem -ne 'FAT32' -or (Get-Partition -DriveLetter $EspDriveLetter).DiskNumber -ne $disk.Number) { throw 'DTESP ayni VEDT USB uzerinde degil. USB degistirilmedi.' }
-    $winpeTarget = Join-Path ($EspDriveLetter + ':\') 'sources\boot.wim'
-    $winpeHash = Hash $winpeTarget
-    if ($winpeHash -notin @($manifest.winpe_old_sha256,$manifest.winpe_new_sha256)) { throw 'Bu WinPE surumu desteklenmiyor. USB degistirilmedi.' }
-    $winpeBackupBytes = (Get-Item -LiteralPath $winpeTarget).Length
-    if ($espVolume.SizeRemaining + $winpeBackupBytes -lt (Get-Item -LiteralPath $winpeSource).Length + 8MB) { throw 'DTESP bolumunde yer yetersiz.' }
-    $winpeAlready = $winpeHash -eq $manifest.winpe_new_sha256
+$stagedAlready = (Test-Path -LiteralPath $stagedWim) -and ((Hash $stagedWim) -eq $manifest.winpe_new_sha256)
+if (-not $stagedAlready -and $payloads[0].SizeRemaining -lt (Get-Item -LiteralPath $source).Length * 2 + 32MB) { throw 'WinPE ve eski surum yedegi icin DTPAYLOAD alaninda en az 1.3 GB bos yer gerekli.' }
+Write-Host "USB: $DriveLetter`: / Disk $($disk.Number). EFI bolumune Windows'ta erisilmeyecek." -ForegroundColor Yellow
+if ((Read-Host 'Guncelleme icin EVET yazin').Trim().ToUpperInvariant() -ne 'EVET') { exit 0 }
+New-Item -ItemType Directory -Path $stage -Force | Out-Null
+if (-not $stagedAlready) {
+    $temporary = Join-Path $stage 'boot.wim.new'
+    if ((Test-Path -LiteralPath $temporary) -and ((Get-Item -LiteralPath $temporary).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Gecici dosya baglanti olamaz.' }
+    Copy-Item -LiteralPath $source -Destination $temporary -Force
+    if ((Hash $temporary) -ne $manifest.winpe_new_sha256) { throw 'Hazirlanan WinPE kopyasi bozuk; Linux degistirilmedi.' }
+    Move-Item -LiteralPath $temporary -Destination $stagedWim -Force
 }
-if ($oldHash -eq $manifest.new_sha256 -and $rootMatches[0].Groups[1].Value -eq $manifest.new_sha256 -and $grubAlready -and $winpeAlready) { Write-Host 'USB zaten guncel.' -ForegroundColor Green; exit 0 }
-if ($volume.SizeRemaining + (Get-Item -LiteralPath $target).Length -lt $manifest.bytes + 8MB) { throw 'DTLIVE bolumunde yer yetersiz.' }
-$backupBase = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'VEDT-USB-Yedekleri'
-$backupDrive = [IO.Path]::GetPathRoot($backupBase).TrimEnd('\').TrimEnd(':')
-if ($backupDrive -eq $DriveLetter) { throw 'Yedek, guncellenen USB uzerine alinamaz.' }
-if ((Get-Volume -DriveLetter $backupDrive).SizeRemaining -lt (Get-Item -LiteralPath $target).Length + $winpeBackupBytes + 64MB) { throw 'Bilgisayarda yedek icin yer yetersiz.' }
-Write-Host "USB: $DriveLetter`: / Disk $($disk.Number) / $($disk.FriendlyName)" -ForegroundColor Yellow
-if ((Read-Host 'Test ve varsa WinPE yazilimini guncellemek icin EVET yazin').Trim().ToUpperInvariant() -ne 'EVET') { exit 0 }
-$backup = Join-Path $backupBase ([DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $backup -Force | Out-Null
-$backupRoot = Join-Path $backup 'filesystem.squashfs'
-Copy-Item -LiteralPath $target -Destination $backupRoot
-Copy-Item -LiteralPath $checksums -Destination (Join-Path $backup 'sha256sum.txt')
-if ((Hash $backupRoot) -ne $oldHash) { throw 'Yedek dogrulanamadi; USB degistirilmedi.' }
-$attributes = (Get-Item -LiteralPath $target).Attributes
-if ($hasGrub) {
-    Copy-Item -LiteralPath $grubTarget -Destination (Join-Path $backup 'grub.cfg')
-    if ((Hash (Join-Path $backup 'grub.cfg')) -ne $grubHash) { throw 'Acilis yedegi dogrulanamadi.' }
-    $grubAttributes = (Get-Item -LiteralPath $grubTarget).Attributes
-}
-if ($hasWinpe) {
-    $winpeBackup = Join-Path $backup 'boot.wim'
-    Copy-Item -LiteralPath $winpeTarget -Destination $winpeBackup
-    if ((Hash $winpeBackup) -ne $winpeHash) { throw 'WinPE yedegi dogrulanamadi; USB degistirilmedi.' }
-    $winpeAttributes = (Get-Item -LiteralPath $winpeTarget).Attributes
-}
+$request = @{schema_version=1;media_id=$marker.media_id;sha256=$manifest.winpe_new_sha256} | ConvertTo-Json
+$requestFile = Join-Path $stage 'request.json'
+if ((Test-Path -LiteralPath $requestFile) -and ((Get-Item -LiteralPath $requestFile).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Istek dosyasi baglanti olamaz.' }
+[IO.File]::WriteAllText($requestFile,$request,(New-Object Text.UTF8Encoding($false)))
+& (Join-Path $PackageRoot 'Update-LinuxUsb.ps1') -DriveLetter $DriveLetter -PackageRoot $PackageRoot -Confirmed
+$bootRecord = "# GRUB Environment Block`nnext_stage=linux`n"
+$newEnv = [Text.Encoding]::ASCII.GetBytes($bootRecord.PadRight(1024,'#'))
+$envAttributes = (Get-Item -LiteralPath $envPath).Attributes
 try {
-    (Get-Item -LiteralPath $target).IsReadOnly = $false
-    Copy-Item -LiteralPath $source -Destination $target -Force
-    if ((Hash $target) -ne $manifest.new_sha256) { throw 'USB yazilim kopyasi dogrulanamadi.' }
-    $updated = [regex]::Replace($originalChecksums, $pattern, $manifest.new_sha256 + '  ./live/filesystem.squashfs')
-    if ($hasGrub) {
-        (Get-Item -LiteralPath $grubTarget).IsReadOnly = $false
-        Copy-Item -LiteralPath $grubSource -Destination $grubTarget -Force
-        if ((Hash $grubTarget) -ne $manifest.grub_new_sha256) { throw 'Acilis ayari kopyasi dogrulanamadi.' }
-        $updated = [regex]::Replace($updated, $grubPattern, $manifest.grub_new_sha256 + '  ./boot/grub/grub.cfg')
-    }
-    if ($hasWinpe) {
-        (Get-Item -LiteralPath $winpeTarget).IsReadOnly = $false
-        Copy-Item -LiteralPath $winpeSource -Destination $winpeTarget -Force
-        if ((Hash $winpeTarget) -ne $manifest.winpe_new_sha256) { throw 'WinPE USB kopyasi dogrulanamadi.' }
-    }
-    [IO.File]::WriteAllText($checksums + '.new', $updated, (New-Object Text.UTF8Encoding($false)))
-    Move-Item -LiteralPath ($checksums + '.new') -Destination $checksums -Force
-} catch {
-    $failure = $_
-    Write-Host 'Guncelleme tamamlanamadi; eski yazilim geri yukleniyor.' -ForegroundColor Red
-    try {
-        (Get-Item -LiteralPath $target).IsReadOnly = $false
-        Copy-Item -LiteralPath $backupRoot -Destination $target -Force
-        if ($hasGrub) {
-            (Get-Item -LiteralPath $grubTarget).IsReadOnly = $false
-            Copy-Item -LiteralPath (Join-Path $backup 'grub.cfg') -Destination $grubTarget -Force
-            if ((Hash $grubTarget) -ne $grubHash) { throw 'Acilis geri yuklemesi dogrulanamadi.' }
-        }
-        if ($hasWinpe) {
-            (Get-Item -LiteralPath $winpeTarget).IsReadOnly = $false
-            Copy-Item -LiteralPath $winpeBackup -Destination $winpeTarget -Force
-            if ((Hash $winpeTarget) -ne $winpeHash) { throw 'WinPE geri yuklemesi dogrulanamadi.' }
-        }
-        Copy-Item -LiteralPath (Join-Path $backup 'sha256sum.txt') -Destination $checksums -Force
-        if ((Hash $target) -ne $oldHash) { throw 'Yazilim geri yuklemesi dogrulanamadi.' }
-    } catch { Write-Host "Geri yukleme tamamlanamadi. USB'yi yeniden imajlayin. Yedek: $backup" -ForegroundColor Red }
-    throw $failure
-} finally {
-    if ($hasWinpe -and (Test-Path -LiteralPath $winpeTarget)) { (Get-Item -LiteralPath $winpeTarget).Attributes = $winpeAttributes }
-    if (Test-Path -LiteralPath $target) { (Get-Item -LiteralPath $target).Attributes = $attributes }
-    if ($hasGrub -and (Test-Path -LiteralPath $grubTarget)) { (Get-Item -LiteralPath $grubTarget).Attributes = $grubAttributes }
-}
-Write-Host 'Guncelleme tamamlandi. USB guvenli cikarma islemini kullanin.' -ForegroundColor Green
-Write-Host 'Yarim is varsa acilista R + Enter, ardindan SIL + Enter kullanin.'
-Write-Host "Eski yazilim ve acilis ayari yedegi: $backup"
+    (Get-Item -LiteralPath $envPath).IsReadOnly = $false
+    [IO.File]::WriteAllBytes($envPath,$newEnv)
+    if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($envPath)) -ne [Convert]::ToBase64String($newEnv)) { throw 'Linux acilis kaydi dogrulanamadi.' }
+} finally { (Get-Item -LiteralPath $envPath).Attributes = $envAttributes }
+Write-Host 'Windows hazirligi tamamlandi. USB guvenli cikarin ve test bilgisayarini USBden acin.' -ForegroundColor Green
+Write-Host 'Sonraki Linux acilisinda WinPE EFIye aktarilacak; bu sirada USB veya elektrigi kesmeyin.'

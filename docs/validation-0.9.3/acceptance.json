@@ -1,0 +1,35 @@
+{
+  "version": "0.9.3.dev0",
+  "Windows_source_tests_passed": 228,
+  "Windows_source_tests_skipped": 9,
+  "Linux_targeted_before_final_durability_flush": 105,
+  "Linux_targeted_skipped": 3,
+  "Windows_staging_cases_passed": 8,
+  "Windows_Linux_updater_cases_passed": 8,
+  "Linux_module_test_cases": 10,
+  "staged_boot_WIM_unchanged_from_0_9_2": true,
+  "no_diskpart_mountvol_or_partition_type_change": true,
+  "boot_USB_only_topology_and_media_marker_check": true,
+  "verified_backup_before_EFI_write_and_retry_after_interruption": true,
+  "physical_USB_update_tested": false,
+  "native_USB_boot_repeated": false,
+  "Windows_first_logon_tested": false,
+  "Linux_final_durability_tests_passed": 10,
+  "Linux_root_loop_VFAT_NTFS3_integration_passed": 1,
+  "artifact": {
+    "file": "VEDT-0.9.3-DUZELTME.zip",
+    "bytes": 891566874,
+    "sha256": "f5e68ee1cd4fa544e8014e6d226bccf5429548a2bda73ba54e9d9d766143fceb",
+    "root_sha256": "dacfa0cafa26e6c66ab40582277458d5a464f2272436a2748b7fa85b52dab203",
+    "zip_crc_root_grub_verified": true,
+    "requires_boot_wim_from_0_9_2": true,
+    "accepted_versions": [
+      "0.9",
+      "0.9.1",
+      "0.9.2"
+    ],
+    "Drive_uploaded": true,
+    "Drive_file_id": "1Q9JcgwvxbrWvQj8ThKd2iMBeaBu108q-",
+    "Drive_sha256_verified": true
+  }
+}
