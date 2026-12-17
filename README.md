@@ -6,7 +6,7 @@ Türkçe arayüz ve raporlarla HDD/SSD testi için geliştirilen açık kaynak t
 
 [İndirme klasörü](https://drive.google.com/drive/folders/1jhm70ZRFvDzygHyTDAkBl_MCeJ69FVtC) · [Kurulum ve sürüm notları](docs/096.md)
 
-Yalnızca 0.9.5 USB’si içindir. Üç parçayı (.zip.001, .002, .003) aynı klasöre indirip 7-Zip ile .001 dosyasını çıkarın. Birleşik ZIP SHA-256 değeri `2f08994773ed2fa8b99f67166bb5a8d405db50779d52df0525cd215dcd73fa09`. **1, 2, 4 ve 6 hedef diskteki tüm verileri siler.** Numune ve dayanıklılıkta TRIM uygulanabilir. Saha doğrulaması bekleniyor.
+Yalnızca 0.9.5 USB’si içindir. `VEDT-0.9.6-USB-GUNCELLEME.zip` dosyasını indirip bilgisayarda çıkarın. Birleşik ZIP SHA-256 değeri `2f08994773ed2fa8b99f67166bb5a8d405db50779d52df0525cd215dcd73fa09`. **1, 2, 4 ve 6 hedef diskteki tüm verileri siler.** Numune ve dayanıklılıkta TRIM uygulanabilir. Saha doğrulaması bekleniyor.
 
 ## 0.9.5 • Tam USB imajı
 
