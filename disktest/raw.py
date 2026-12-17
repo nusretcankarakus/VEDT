@@ -37,12 +37,17 @@ class RawSettings:
     mixed_operations: int = 256
     inject_corruption: bool = False
     idle_observation_seconds: float = 0
+    cooling_seconds: float = 0
+    read_only: bool = False
+    monitor_only: bool = False
 
     def validate(self, confirmation):
         if any(type(value) is not str or not value.strip() for value in
                (self.target.serial, self.target.model)) or type(self.target.size_bytes) is not int or type(self.target.wwn) is not str:
             raise ValueError('Hedefin seri/model/kapasite alanları eksik veya kimlik türü geçersiz.')
-        if self.allow_destroy is not True or type(self.laboratory) is not bool:
+        if type(self.read_only) is not bool or type(self.monitor_only) is not bool or (self.read_only and self.inject_corruption):
+            raise SafetyError('Test modu geçersiz.')
+        if self.allow_destroy is not (not self.read_only) or type(self.laboratory) is not bool:
             raise SafetyError('Veri silme yetkisi açıkça gerekli.')
         if confirmation != self.target.serial or not confirmation:
             raise SafetyError('Seri numarası onayı eşleşmiyor.')
@@ -55,7 +60,7 @@ class RawSettings:
         if self.inject_corruption and not self.laboratory:
             raise SafetyError('Kontrollü bozulma yalnızca laboratuvarda kullanılabilir.')
         for value, low, high in [(self.timeout_seconds, 1, 604800), (self.stall_seconds, 2, 120),
-                                  (self.idle_observation_seconds, 0, 120),
+                                  (self.idle_observation_seconds, 0, 120), (self.cooling_seconds, 0, 120),
                                   (self.maximum_temperature_c, 30, 90)]:
             if type(value) not in (float, int) or not math.isfinite(value) or not low <= value <= high:
                 raise ValueError('Geçersiz laboratuvar süre/sıcaklık sınırı.')
@@ -132,7 +137,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
     settings.validate(confirmation)
     if settings.laboratory:
         require_lab()
-    elif accept_data_loss is not True:
+    elif not settings.read_only and accept_data_loss is not True:
         raise SafetyError('Operatörün açık veri silme onayı gerekli.')
     persistent_reports(reports)
     executable = shutil.which('fio')
@@ -161,7 +166,14 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
         session['settings']['scenario'] = 'raw-device'
         session['warnings'] = ['Geliştirme sürümü: fiziksel donanım kabulü henüz tamamlanmadı.',
                                'Test hedefinin tüm verileri silinir.']
-    authorization = Authorization(settings.target, settings.allow_destroy)
+    from .measure import Meter, system_info
+    meter = Meter(settings.target.size_bytes)
+    session['host'] = system_info()
+    if settings.read_only:
+        session['mode'] = 'read-only'
+        session['settings']['scenario']='read-only'
+        session['warnings'] = ['Salt okunur yüzey taraması. Yazma ve kapasite doğrulaması yapılmaz.']
+    authorization = Authorization(settings.target, settings.allow_destroy, settings.read_only)
     temperature_samples = []
     progress = Progress(settings.target.size_bytes, settings.mixed_operations)
     stage_started = {}
@@ -170,7 +182,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
         now = time.monotonic()
         state = progress.snapshot(session['stages'], now-started, current, completed,
             now-stage_started[current] if current in stage_started else 0, phase)
-        event({**values, **state, 'temperature_c': session['temperature_c']})
+        event({**values, **state, 'nand_label': session.get('nand',{}).get('cell_type') or ('Belirsiz' if 'nand' in session else 'Bekliyor'), 'temperature_c': session['temperature_c']})
         return {key: state[key] for key in ('elapsed_seconds', 'eta_seconds', 'stage_elapsed_seconds', 'stage_eta_seconds',
             'overall_eta_seconds', 'overall_eta_provisional', 'overall_percent', 'percent')}
 
@@ -192,7 +204,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
         session['temperature_c'] = value
         temperature_samples.append({'elapsed_seconds': round(time.monotonic() - started, 3),
                                     'phase': phase, 'stage': stage, 'temperature_c': value})
-        if value is not None and value >= settings.maximum_temperature_c:
+        if not settings.monitor_only and value is not None and value >= settings.maximum_temperature_c:
             raise ThermalLimit(f'Sıcaklık sınırı: {value} C')
         if data['health'] == 'FAIL':
             raise FioError('SMART güncel arıza/eşik hatası bildiriyor.')
@@ -200,7 +212,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
 
     try:
         publish(phase='Aygıt ve sıcaklık kontrolleri', event_kind='begin', mib_per_s=0)
-        with PinnedDevice(authorization, laboratory=settings.laboratory) as device:
+        with PinnedDevice(authorization, laboratory=settings.laboratory, **({'read_only': True} if settings.read_only else {})) as device:
             session['identity_authorized'] = True
             session['device_path'] = str(device.path)
             session['logical_sector_bytes'] = device.logical_sector
@@ -215,8 +227,11 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
             if not settings.laboratory:
                 publish(phase='NAND kimliği / TLC–QLC kontrolü', event_kind='begin', mib_per_s=0)
                 session['nand'] = probe(device, expected)
-                if session['nand']['comparison'] != 'MATCH':
-                    session['warnings'].append('NAND bileşen kontrolü tam doğrulanmadı veya beyanla uyuşmuyor; raporu inceleyin.')
+                for field in ('expected','comparison','controller_comparison','manufacturer_comparison','model_comparison'):
+                    session['nand'].pop(field,None)
+                session['smart_post_nand'] = smart(device,'NAND sonrası')
+                if not session['nand'].get('cell_type'):
+                    session['warnings'].append('NAND türü belirlenemedi.')
                 device.boundary()
             if settings.idle_observation_seconds and before['temperature_c'] is not None:
                 smart(device, 'boşta')
@@ -231,7 +246,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
             ranges = capacity_ranges(size, device.logical_sector)
             session['capacity_io_ranges'] = ranges
             block = 65536
-            session['io_policy'] = 'full-capacity-large-body-exact-tail-sha256' 
+            session['io_policy'] = 'readonly' if settings.read_only else 'full-capacity-large-body-exact-tail-sha256'
             if block < device.logical_sector:
                 raise SafetyError('Blok boyutu mantıksal sektörden küçük.')
 
@@ -263,6 +278,8 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
                            '--verify_fatal=1', '--end_fsync=1'] + options
                 try:
                     publish(name, completed_before, event_kind='begin', mib_per_s=0)
+                    if settings.read_only and ('--readonly' not in command or direction != 'read' or verify_only):
+                        raise SafetyError('Salt okunur modda yazma reddedildi.')
                     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                                text=True, start_new_session=True, pass_fds=(device.fd,))
                     while True:
@@ -279,6 +296,8 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
                             delta = tuple(current[i] - baseline[i] for i in (0, 1))
                             completed = delta[0] if direction == 'read' else delta[1] if direction == 'write' else sum(delta)
                             live_count = min(completed, require_bytes or workload_size)
+                            if sequential and offset == 0:
+                                meter.feed(name, now-since, live_count, session.get('temperature_c'))
                             if current != previous:
                                 last_progress = now
                             if now - last_progress >= settings.stall_seconds:
@@ -300,6 +319,8 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
                                 session['telemetry'] = session['telemetry'][::2] + session['telemetry'][-1:]
                                 session['telemetry_downsampled'] = True
                             previous, previous_time = current, now
+                    if sequential and offset == 0 and not process.returncode:
+                        meter.feed(name,time.monotonic()-since,workload_size,session.get('temperature_c'))
                     result, count = parse_result(stdout, process.returncode, verify_only=verify_only)
                     smart(device, 'aşama sonrası', name)
                     session['fio_results'].append({'stage': name, 'argv': command, 'result': result,
@@ -352,32 +373,45 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
             session['virtual_block_target_tested'] = settings.laboratory
             stage('4 KiB rastgele okuma / QD1', ['--rw=randread', '--readonly', '--io_size=4194304',
                   '--number_ios=1024'], bs=4096, require_bytes=4194304, direction='read')
-            capacity_stage('Tam kapasite yazma / SHA-256', ['--rw=write', '--verify=sha256', '--do_verify=0'], direction='write')
-            if settings.inject_corruption:
-                device.boundary()
-                offset = block + 17
-                original = os.pread(device.fd, 1, offset)
-                if len(original) != 1:
-                    raise FioError('Hata enjeksiyonu adresi okunamadı.')
-                if os.pwrite(device.fd, bytes([original[0] ^ 255]), offset) != 1:
-                    raise FioError('Hata enjeksiyonu yazılamadı.')
-                os.fsync(device.fd)
-                session['injected_fault'] = {'kind': 'controlled-data-mismatch', 'offset_bytes': offset}
-                session['warnings'].append('LAB: Kontrollü veri bozulması özellikle uygulandı; gerçek cihaz arızası değildir.')
-            verify = ['--rw=write', '--verify=sha256', '--verify_only=1', '--do_verify=1']
-            capacity_stage('Tam kapasite geri okuma doğrulaması', verify, verify_only=True)
-            # Keep this bounded workload within one address-space pass. fio
-            # stops at the device range boundary on small targets even when
-            # number_ios requests more operations.
-            mixed_operations = min(settings.mixed_operations, ranges[0]['size'] // block)
-            mixed_bytes = mixed_operations * block
-            session['effective_mixed_operations'] = mixed_operations
-            stage('Karışık okuma/yazma', ['--rw=randrw', '--rwmixread=50', '--verify=sha256',
-                  '--do_verify=0', '--verify_header_seed=0', '--verify_write_sequence=0', '--verify_interval=65536',
-                  f'--number_ios={mixed_operations}', f'--io_size={mixed_bytes}'],
-                  workload_size=ranges[0]['size'], require_bytes=mixed_bytes)
-            capacity_stage('Karışık test sonrası tam doğrulama', verify, verify_only=True)
-            session['full_capacity_verified'] = True
+            if settings.read_only:
+                capacity_stage('Tam kapasite geri okuma doğrulaması', ['--rw=read','--readonly'])
+                session['stages'][-1]['name']='Tam yüzey okuma (salt okunur)'
+                session['surface_read_complete']=True
+            else:
+                capacity_stage('Tam kapasite yazma / SHA-256', ['--rw=write', '--verify=sha256', '--do_verify=0'], direction='write')
+                if settings.inject_corruption:
+                    device.boundary()
+                    offset = block + 17
+                    original = os.pread(device.fd, 1, offset)
+                    if len(original) != 1:
+                        raise FioError('Hata enjeksiyonu adresi okunamadı.')
+                    if os.pwrite(device.fd, bytes([original[0] ^ 255]), offset) != 1:
+                        raise FioError('Hata enjeksiyonu yazılamadı.')
+                    os.fsync(device.fd)
+                    session['injected_fault'] = {'kind': 'controlled-data-mismatch', 'offset_bytes': offset}
+                    session['warnings'].append('LAB: Kontrollü veri bozulması özellikle uygulandı; gerçek cihaz arızası değildir.')
+                verify = ['--rw=write', '--verify=sha256', '--verify_only=1', '--do_verify=1']
+                capacity_stage('Tam kapasite geri okuma doğrulaması', verify, verify_only=True)
+                # Keep this bounded workload within one address-space pass. fio
+                # stops at the device range boundary on small targets even when
+                # number_ios requests more operations.
+                mixed_operations = min(settings.mixed_operations, ranges[0]['size'] // block)
+                mixed_bytes = mixed_operations * block
+                session['effective_mixed_operations'] = mixed_operations
+                stage('Karışık okuma/yazma', ['--rw=randrw', '--rwmixread=50', '--verify=sha256',
+                      '--do_verify=0', '--verify_header_seed=0', '--verify_write_sequence=0', '--verify_interval=65536',
+                      f'--number_ios={mixed_operations}', f'--io_size={mixed_bytes}'],
+                      workload_size=ranges[0]['size'], require_bytes=mixed_bytes)
+                capacity_stage('Karışık test sonrası tam doğrulama', verify, verify_only=True)
+                session['full_capacity_verified'] = True
+            if settings.cooling_seconds and session.get('temperature_c') is not None:
+                end = time.monotonic()+settings.cooling_seconds
+                while True:
+                    smart(device,'soğuma')
+                    left=max(0,end-time.monotonic())
+                    publish(phase=f'Soğuma ölçümü • {math.ceil(left)} sn',event_kind='begin',mib_per_s=0)
+                    if not left:break
+                    time.sleep(min(5,left))
             publish(phase='Son sağlık kontrolleri', event_kind='begin', mib_per_s=0)
             after = smart(device)
             session['smart_after'] = after
@@ -386,15 +420,22 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
             if any(c['delta'] > 0 for name, c in session['smart_changes'].items()
                    if name in {'media_errors', 'critical_warning', 'ata_5', 'ata_187', 'ata_188', 'ata_197', 'ata_198'}):
                 raise FioError('Test sırasında kritik SMART sayacı yükseldi.')
+            if session['smart_changes'].get('ata_199',{}).get('delta',0)>=3:
+                raise FioError('En az üç yeni CRC hatası. Bağlantıyı inceleyin.')
             if before['health'] != 'PASS' or after['health'] != 'PASS':
-                session['warnings'].append('SMART verisinin tamamı doğrulanamadı.')
-            session['status'] = 'WARNING'  # laboratory evidence, not a physical health certificate
+                session['warnings'].extend(dict.fromkeys(before.get('messages',[])+after.get('messages',[])))
+            if any(session['smart_changes'].get(k,{}).get('after',0)>0 for k in ('ata_5','ata_187','ata_188','ata_197','ata_198','media_errors','critical_warning')):
+                warnings.append('Önceden kaydedilmiş sağlık uyarısı.')
+                session['warnings'].append(warnings[-1])
+            session['status'] = 'WARNING' if (settings.laboratory or before['health']!='PASS' or after['health']!='PASS'
+                or warnings or any(x['delta'] for x in session['smart_changes'].values())) else 'PASS'
     except KeyboardInterrupt:
         session['status'] = 'CANCELLED'
         session['error'] = {'kind': 'cancelled', 'message': 'Operatör durdurdu.'}
     except (SafetyError, DeadlineExceeded, ThermalLimit, FioError, OSError, subprocess.SubprocessError) as exc:
-        session['status'] = 'INCOMPLETE' if isinstance(exc, DeadlineExceeded) else 'FAIL'
+        session['status'] = 'INCOMPLETE' if isinstance(exc, DeadlineExceeded) and 'I/O' not in str(exc) else 'FAIL'
         session['error'] = {'kind': type(exc).__name__, 'message': str(exc)}
+    session['performance'] = meter.summary()
     session['elapsed_seconds'] = time.monotonic() - started
     from .temperature import summarize
     session['temperature_samples'] = temperature_samples

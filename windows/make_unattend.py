@@ -11,7 +11,7 @@ ET.register_namespace('wcm', WCM)
 
 
 def create(computer_name='VEDT', account_name='VEDT1'):
-    if not re.fullmatch(r'VEDT[1-9][0-9]{0,14}', account_name):
+    if not re.fullmatch(r'(?:VEDT[1-9][0-9]{0,14}|FormNo[0-9]{1,14})', account_name):
         raise ValueError('Geçersiz VEDT hesap numarası.')
     if not re.fullmatch(r'[A-Z][A-Z0-9-]{0,14}', computer_name):
         raise ValueError('Geçersiz bilgisayar adı.')

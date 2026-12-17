@@ -93,7 +93,7 @@ def checkpoint(reports, record):
     os.sync()
 
 
-def run_batch(reports, *, boot_usb_verified=False, numbering_reports=None):
+def run_batch(reports, *, boot_usb_verified=False, numbering_reports=None, options=None, cycle=1):
     if boot_usb_verified is not True:
         raise SafetyError('Kalıcı rapor alanının açılış USB’sinde olduğu doğrulanmalı.')
     import reportlab
@@ -105,7 +105,12 @@ def run_batch(reports, *, boot_usb_verified=False, numbering_reports=None):
             raise SafetyError('Gerekli araç bulunamadı: ' + command)
     settle()
     queue, skipped = plan(inventory())
-    record = {'started_at': datetime.now(timezone.utc).isoformat(), 'policy': 'all-internal-destroy',
+    readonly = bool(options and options['profile']=='OKUMA')
+    if options:
+        from .menu import discover
+        if [asdict(t) for t in queue]!=options['targets'] or discover(readonly)!=options['targets']:
+            raise SafetyError('Seçimden sonra disk listesi değişti.')
+    record = {'started_at': datetime.now(timezone.utc).isoformat(), 'policy': options['profile'] if options else 'all-internal-destroy',
               'queue': [asdict(t) for t in queue], 'skipped': skipped, 'results': [], 'complete': False,
               'status': 'RUNNING' if queue else 'NOT_STARTED'}
     checkpoint(reports, record)
@@ -114,15 +119,20 @@ def run_batch(reports, *, boot_usb_verified=False, numbering_reports=None):
     for index, target in enumerate(queue, 1):
         print(f'\033[1;97;44m DİSK {index} / {len(queue)} — {clean(target.serial)} \033[0m', flush=True)
         persistent_reports(reports)  # Stop rather than erase without USB report capacity.
-        settings = RawSettings(target, allow_destroy=True, laboratory=False, timeout_seconds=604800,
-                               mixed_operations=4096, idle_observation_seconds=15)
+        settings = RawSettings(target, allow_destroy=not readonly, read_only=readonly, laboratory=False, timeout_seconds=604800,
+                               mixed_operations=4096, idle_observation_seconds=60, cooling_seconds=60, monitor_only=True)
         screen = Dashboard(target, laboratory=False, keep_result=True)
+        screen.read_only = readonly
         screen.job = reports
-        session = run_raw(settings, target.serial, reports, screen, accept_data_loss=True)
+        session = run_raw(settings, target.serial, reports, screen, accept_data_loss=not readonly)
         session['report_copy_plan'] = ('Bu raporun USB nüshası kaydedildi. Hedefte ayrı rapor bölümü oluşturulmaz. '
             'Windows kurulum aşaması hazır olduğunda ikinci nüsha test kullanıcısının masaüstüne bırakılacaktır. '
             'Masaüstü nüshası Windows hazırlığı ve ilk oturum tamamlandıktan sonra kullanılabilir.')
-        session['account_name'] = reserve_account(numbering_reports or reports, session['id'])
+        if options:
+            session.update(profile=options['profile'], cycle=cycle)
+        if readonly:
+            session['report_copy_plan']='Salt okunur test raporu yalnız USB üzerinde saklanır.'
+        session['account_name'] = (options or {}).get('form') or reserve_account(numbering_reports or reports, session['id'])
         directory = write_report(session, reports)
         os.sync()
         row = {'serial': target.serial, 'status': session['status'], 'report': directory.name,
@@ -135,7 +145,7 @@ def run_batch(reports, *, boot_usb_verified=False, numbering_reports=None):
         record['results'].append(row)
         checkpoint(reports, record)
         screen.finish(session, directory)
-        print('\033[33mUSB raporu kaydedildi. Windows ve masaüstü nüshası sonraki aşamada hazırlanacak.\033[0m', flush=True)
+        print('\033[33mUSB raporu kaydedildi.\033[0m', flush=True)
         if session['status'] == 'CANCELLED' or session.get('worker_may_still_be_running'):
             record['stopped'] = True
             break

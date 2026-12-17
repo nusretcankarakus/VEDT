@@ -85,7 +85,13 @@ def probe(device, expected=None, budget_seconds=20):
         ctrl=expected['controller']
         if ctrl=='MAP1202':reader.maxio_nvme(base)
         elif ctrl=='MAS1102B':reader.maxio_sata(base)
-        elif ctrl in ('SM2259XT2','SM2259XT3'):reader.smi_sata(base)
+        elif ctrl in ('SM2259XT2','SM2259XT3'):
+            try:
+                reader.smi_smart(base)
+            except (ValueError,OSError) as exc:
+                base['errors'].append(str(exc))
+                if not getattr(device,'read_only',False):
+                    reader.smi_sata(base)
     except (OSError,ValueError,RuntimeError,TimeoutError) as exc:
         base['errors'].append(str(exc))
     finally:device.boundary()

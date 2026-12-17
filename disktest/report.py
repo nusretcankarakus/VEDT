@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from .report_content import sections, stage_rows, temperature_rows, ai_prompt, smart_rows, nand_rows
 from .naming import report_stem
+from .measure import smart_table
 from .project import references, PROJECT_URL, REPORT_GUIDE, AI_GUIDE
 
 
@@ -44,7 +45,7 @@ def write_report(session, output, with_pdf=True):
     session['installation_decision'] = installation_decision(session)
     session['documentation'] = references(session['version'])
     account = session.get('account_name')
-    if account is not None and (not isinstance(account, str) or not re.fullmatch(r'VEDT[1-9][0-9]{0,14}', account)):
+    if account is not None and (not isinstance(account, str) or not re.fullmatch(r'(?:VEDT[1-9][0-9]{0,14}|FormNo[0-9]{1,14})', account)):
         raise ValueError('Rapor hesap numarası geçersiz.')
     report_name = report_stem(session)
     session['report_file_stem'] = report_name
@@ -78,7 +79,7 @@ def write_report(session, output, with_pdf=True):
             '<h2>Aşama sonuçları ve ölçümler</h2>' + table(stage_rows(session)) +
             '<h2>Aşamalara göre sıcaklık ölçümleri</h2>' + table(temperature_rows(session)) +
             '<h2>Hız ve sıcaklık grafikleri</h2><img style="width:100%" alt="Disk hız grafiği" src="speed.png"><img style="width:100%" alt="Sıcaklık grafiği" src="temperature.png">' +
-            '<h2>SMART önce / sonra karşılaştırması</h2>' + table(smart_rows(session)) +
+            '<h2>SMART önce / sonra karşılaştırması</h2>' + table(smart_rows(session)) + '<h2>Tüm SMART değerleri</h2>' + table(smart_table(session)) +
             '<p>ATA ham sayaçlarının anlamı üreticiye göre değişebilir. Ölçülemedi, sıfır demek değildir; arayüz CRC hatası tek başına medya arızası kanıtı değildir.</p>' +
             ('<h2>NAND kimlikleri / TLC–QLC ayrıntıları</h2>' + table(nand_rows(session)) if session.get('nand') else '') +
             paragraphs(details[1:]) + '</section><h2>Proje ve rapor okuma kılavuzu</h2>' +
@@ -155,6 +156,9 @@ def _pdf(session, path):
     story.extend([PageBreak(), Paragraph('SMART önce / sonra karşılaştırması', styles['Heading1'])])
     table(smart_rows(session), [145, 70, 70, 70, 140])
     story.append(Paragraph('ATA ham sayaçları üreticiye göre değişebilir. Ölçülemedi sıfır demek değildir. CRC hatası tek başına medya arızası kanıtı değildir.', styles['Normal']))
+    if len(smart_table(session))>1:
+        story.extend([PageBreak(),Paragraph('SMART • üç ölçüm ve ham değerler', styles['Heading1'])])
+        table(smart_table(session),[144,65,70,65,60,91])
     if session.get('nand'):
         story.extend([PageBreak(), Paragraph('NAND kimlikleri / TLC–QLC ayrıntıları', styles['Heading1'])])
         table(nand_rows(session), [180, 75, 55, 80, 105])
@@ -166,6 +170,12 @@ def _pdf(session, path):
         story.extend([Paragraph('<link href="' + escape(url, quote=True) + '">' + escape(label) +
                                 '</link>', styles['Normal']), Spacer(1, 7)])
     story.append(Paragraph(escape(PROJECT_URL), styles['Normal']))
+    from reportlab.graphics.barcode.qr import QrCodeWidget
+    from reportlab.graphics.shapes import Drawing
+    qr=QrCodeWidget(REPORT_GUIDE)
+    drawing=Drawing(100,100)
+    drawing.add(qr)
+    story.append(drawing)
     story.extend([PageBreak(), Paragraph('Yapay zekâ ile yorumla — hazır metin', styles['Heading1']),
                   Paragraph('Aşağıdaki alıntıyı tamamen kopyalayıp yapay zekâya yapıştırabilirsiniz. Paylaşmadan önce hata/uyarı metinlerini gözden geçirin.', styles['Normal']), Spacer(1, 12)])
     quote_style = ParagraphStyle('VEDTQuote', parent=styles['Normal'], backColor=colors.HexColor('#edf4fc'),

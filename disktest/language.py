@@ -9,6 +9,8 @@ def status_text(value):
 
 
 def conclusion(session):
+    if session.get('mode')=='read-only':
+        return ('Yüzey okuması tamamlandı.' if session.get('surface_read_complete') else 'Yüzey okuması tamamlanmadı.')+' Yazma ve veri doğrulaması yapılmadı.'
     if session.get('status') == 'FAIL':
         return ('Disk testi başarıyla tamamlanamadı. Bu disk için sağlamdır denilemez. '
                 'Aşağıdaki hata ve teknik bulgular incelenmelidir.')

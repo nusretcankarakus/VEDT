@@ -13,11 +13,11 @@ def prepare_plan(reports, batch):
         folder = reports / row['report']
         from .installation_policy import installation_decision
         session = json.loads((folder / 'session.json').read_text(encoding='utf-8'))
-        decision = installation_decision(session)
+        decision = installation_decision(session,confirmed_failure=row.get('confirmed_failure') is True)
         if not decision['eligible'] or target['size_bytes'] < 64 * 1024**3 or not row.get('windows_eligible_test_result') or verify_manifest(folder):
             skipped.append({'serial': target['serial'], 'reason': 'Windows için en az 64 GiB, tam başarılı test ve uygun SMART gerekli. ' + ' '.join(decision['reasons'])})
             continue
-        targets.append({'identity': target, 'test_report': row['report'],
+        targets.append({'identity': target, 'confirmed_failure':row.get('confirmed_failure') is True, 'test_report': row['report'],
                         'manifest_sha256': digest(folder / 'manifest.json'),
                         'account_name': row['account_name'],
                         'desktop_report': 'Users/Default/Desktop/' + row['account_name'],
@@ -50,7 +50,7 @@ def validate_installation_targets(job):
         if folder.is_symlink() or verify_manifest(folder) or digest(folder / 'manifest.json') != item.get('manifest_sha256'):
             raise ValueError('Windows rapor bütünlüğü doğrulanamadı.')
         session = json.loads((folder / 'session.json').read_text(encoding='utf-8'))
-        decision = installation_decision(session)
+        decision = installation_decision(session,confirmed_failure=item.get('confirmed_failure') is True)
         if not decision['eligible'] or session.get('target', {}).get('identity') != item.get('identity'):
             raise ValueError('Windows kurulmayacak: ' + ' '.join(decision['reasons']))
     return plan

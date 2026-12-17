@@ -2,9 +2,19 @@
 
 Türkçe arayüz ve raporlarla HDD/SSD testi için geliştirilen açık kaynak teknik servis aracı. Önceki adı DiskTest86 idi; GitHub deposu VEDT olarak yeniden adlandırıldı; dahili `disktest` paket adı uyumluluk için korunuyor.
 
-**Geliştirme sürümüdür. Ham disk testleri hedef diskin bütün verilerini siler.** Otomatik mod, açılış USB'si dışındaki uygun dahili diskleri sırayla seçer. Birleşik geliştirme imajı oluşturuldu; fiziksel donanım kabulü ve yeni Windows akışının tam kurulum kabulü henüz tamamlanmadı.
+## 0.9.5 • Tam USB imajı
 
-**0.9 tam birleşik USB imajı:** Linux test sistemi, güncel WinPE ve Windows kurulum kaynağı tek pakette. [İndirme, Rufus adımları ve doğrulama](docs/TAM-IMAJ-0.9.md). Önceki sürümleri sırayla kurmak gerekmez.
+**1, 2, 4 ve 6 numaralı seçenekler hedef diskteki tüm verileri siler.** Yazmalı modlarda tek dahili disk takın. Salt okunur mod 3 birden fazla diski destekler. İmajı yazmadan önce USB raporlarını yedekleyin.
+
+[0.9.5 kullanım ve kurulum rehberi](docs/095.md) · [Drive sürüm klasörü](https://drive.google.com/drive/folders/1jhm70ZRFvDzygHyTDAkBl_MCeJ69FVtC)
+
+Teknik servis form numarası, dayanıklılık döngüleri, 60 saniyelik boşta ve soğuma ölçümleri, ayrıntılı SMART tablosu ve hız düşüşünün başladığı GB aralığı eklendi. Menüde 6 ile uyumlu tam rapordan yeniden test yapmadan Windows kurulumu başlatılabilir.
+
+`VEDT-combined-0.9.5-dev.img` SHA-256 `97732646d2125981a0d7d42b22a0c5052870c4edf98c858ead02c0867014cf3e`
+
+UEFI menüsü ve salt okunur SATA/NVMe testleri sanal ortamda doğrulandı. Fiziksel Windows ilk oturumu, Secure Boot ve NAND tespiti henüz doğrulanmadı. Soğumada salt okunur sayaç geçici olarak 2/3 görünebilir. Rapor alanı 2 GiB, otomatik genişletme yok.
+
+## Önceki sürümler
 
 ## 0.9.4 — renkli metin ekranı
 

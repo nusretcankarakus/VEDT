@@ -14,6 +14,7 @@ class Identity:
 class Authorization:
     target: Identity
     allow_destroy: bool = False
+    read_only: bool = False
 
 
 def missing_identity_fields(target: Identity) -> list[str]:
@@ -28,7 +29,7 @@ def validate_identity(auth: Authorization, candidates: list[Identity], *,
                       protected: list[Identity], in_use: bool, inventory_complete: bool) -> Identity:
     if not inventory_complete:
         raise ValueError("Disk/topoloji keşfi eksik; işlem kilitli.")
-    if not auth.allow_destroy:
+    if not auth.allow_destroy and auth.read_only is not True:
         raise ValueError("Veri silme yetkisi yok.")
     wanted = auth.target
     missing = [name for name in missing_identity_fields(wanted) if name != 'WWN']

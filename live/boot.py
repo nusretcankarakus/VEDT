@@ -68,22 +68,8 @@ def main():
         if not persistent:
             print('\033[1;31mAçılış USB rapor alanı doğrulanamadı. Hiçbir diske yazılmadı.\033[0m')
             return 2
-        from disktest.usb_update import apply_staged
-        apply_staged(store)
-        if 'disktest.batchcheck=1' not in Path('/proc/cmdline').read_text().split():
-            from disktest.combined import run
-            if run(store):
-                from disktest.dashboard import wait_for_result
-                wait_for_result()
-                return 0
-        from disktest.batch import run_batch
-        record = run_batch(store, boot_usb_verified=True)
-        if 'disktest.batchcheck=1' in Path('/proc/cmdline').read_text().split():
-            payload = 'DT_BATCH_RESULT=' + json.dumps(record, ensure_ascii=True)
-            with open('/dev/ttyS0', 'w') as serial:
-                serial.write(payload + '\n')
-            os.sync()
-            subprocess.run(['systemctl', 'poweroff'], check=False)
+        from disktest.menu import run
+        run(store)
         return 0
     print("Geliştirme sürümü - fiziksel donanım kabulü tamamlanmadı.\n")
     store, persistent, message = report_store()

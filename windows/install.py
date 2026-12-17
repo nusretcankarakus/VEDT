@@ -113,6 +113,8 @@ def main():
     print('Windows kaynak dosyası doğrulanıyor. Lütfen bekleyin.', flush=True)
     if image.stat().st_size != config.get('bytes') or sha256(image) != config.get('sha256'):
         raise ValueError('Windows kaynak imajının özeti uyuşmuyor.')
+    if plan.get('single_disk') is not True:
+        raise ValueError('Tek disk onayı eksik.')
     targets = validate_media(job, plan, devices, boot_root=root, image=image)
     journal_path = job / 'windows-install.json'
     journal = read_json(journal_path, 8 * 1024**2) if journal_path.exists() else {

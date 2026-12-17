@@ -150,6 +150,7 @@ class PinnedDevice:
     path: Path | None = None
     rdev: int = 0
     logical_sector: int = 0
+    read_only: bool = False
 
     def guard(self):
         node = select_target(inventory(), self.authorization)
@@ -190,12 +191,14 @@ class PinnedDevice:
             require_lab()
         if self.laboratory and self.authorization.target.serial not in {'DT-RAW-SATA1', 'DT-RAW-NVME1'}:
             raise SafetyError('Yalnızca oluşturulmuş laboratuvar hedefleri kabul edilir.')
+        if self.authorization.read_only != self.read_only:
+            raise SafetyError('Salt okunur yetki uyuşmazlığı.')
         node = self.boundary()
         self.path = Path(node['path']).resolve(strict=True)
         if not stat.S_ISBLK(self.path.stat().st_mode):
             raise SafetyError('Hedef blok aygıtı değil.')
         self.rdev = os.makedev(*map(int, node['maj:min'].split(':')))
-        self.fd = os.open(self.path, os.O_RDWR | os.O_EXCL | os.O_CLOEXEC)
+        self.fd = os.open(self.path, (os.O_RDONLY if self.read_only else os.O_RDWR) | os.O_EXCL | os.O_CLOEXEC)
         try:
             self.check_fd()
             self.logical_sector = struct.unpack('<I', fcntl.ioctl(self.fd, 0x1268, bytes(4)))[0]

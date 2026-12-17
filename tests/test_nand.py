@@ -111,6 +111,7 @@ def test_probe_failure_preserves_partial_evidence(monkeypatch):
     d=Device();d.laboratory=False
     class Failed:
         def __init__(self,*args):pass
+        def smi_smart(self,b):raise OSError('unsupported smart')
         def smi_sata(self,b):b['responses'].append({'hex':'abcd'});raise OSError('unsupported')
     monkeypatch.setattr(nand_transport,'Reader',Failed)
     result=probe(d,sample_for('QA-007'))

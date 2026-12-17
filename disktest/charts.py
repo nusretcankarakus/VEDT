@@ -40,6 +40,19 @@ def render_chart(session, kind, path):
         for event in pauses(session):
             x1 = xy(event['start_seconds'], min_y)[0]; x2 = xy(event['start_seconds']+event['seconds'], min_y)[0]
             d.rectangle((x1,top,max(x1+3,x2),bottom),fill='#512a35')
+    if kind=='speed':
+        drop=session.get('performance',{}).get('drop')
+        writes=[p for p in data if p[2].startswith('Tam kapasite yazma')]
+        if drop and writes:
+            x=xy(writes[0][0]+drop['start_s'],0)[0]
+            d.line((x,top,x,bottom),fill='#fbbf24',width=3)
+            text((680,65),f"Yazma düşüşü ~{drop['low_gb']:.2f} GB",21,fill='#fbbf24')
+    else:
+        for phase,label in [('boşta','Boşta'),('soğuma','Soğuma')]:
+            xs=[xy(t,v)[0] for t,v,stage in data if stage==phase]
+            if xs:
+                d.rectangle((min(xs),top,max(max(xs),min(xs)+2),bottom),fill='#163b46')
+                text((min(min(xs),right-115),65),label,19,fill='#65b49b')
     previous = None
     for row in data:
         t,v,stage=row;pos=xy(t,v)

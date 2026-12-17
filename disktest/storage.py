@@ -21,6 +21,8 @@ def select_report_partition(inventory: dict, boot_source: str) -> dict:
         raise ValueError("Açılış veya DTREPORTS bölümü tekil olarak bulunamadı.")
     report, report_root = reports[0]
     _, boot_root = boot[0]
+    if 'tran' in boot_root and boot_root['tran']!='usb':
+        raise ValueError('Açılış ortamı USB olarak doğrulanamadı.')
     if report_root["type"] != "disk" or report_root["path"] != boot_root["path"]:
         raise ValueError("DTREPORTS, açılış USB'si üzerinde değil.")
     if report["path"] == boot_source or report["type"] != "part":
@@ -37,7 +39,7 @@ def report_store() -> tuple[Path, bool, str]:
                                "--output", "SOURCE"], capture_output=True, text=True, check=True, timeout=10)
         boot_source = json.loads(boot.stdout)["filesystems"][0]["source"]
         devices = subprocess.run(["lsblk", "--json", "--tree", "--paths", "--bytes", "--output",
-                                  "PATH,TYPE,LABEL,FSTYPE,UUID,MOUNTPOINTS,RO"],
+                                  "PATH,TYPE,LABEL,FSTYPE,UUID,MOUNTPOINTS,RO,TRAN"],
                                  capture_output=True, text=True, check=True, timeout=15)
         partition = select_report_partition(json.loads(devices.stdout), boot_source)
         device = Path(partition["path"])

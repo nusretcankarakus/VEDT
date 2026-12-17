@@ -22,6 +22,9 @@ def reserve_account(reports, report_id):
     try:
         highest = 0
         existing = None
+        for archived in Path(reports).rglob('VEDT*_*.pdf'):
+            old=re.fullmatch(r'VEDT([1-9][0-9]{0,14})_.*',archived.stem)
+            if old:highest=max(highest,int(old[1]))
         for path in directory.glob('VEDT*.json'):
             match = re.fullmatch(r'VEDT([1-9][0-9]{0,14})\.json', path.name)
             if not match or path.is_symlink():

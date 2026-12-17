@@ -31,13 +31,21 @@ function New-TestWallpaper([string]$Destination) {
         $graphics.DrawString('VEDT', $title, $white, 185, 200)
         $graphics.DrawString('Vektron Elektronik Disk Test', $subtitle, $white, 195, 340)
         $graphics.DrawString('DİSK TESTİ İÇİN HAZIRLANMIŞ GEÇİCİ SİSTEM', $subtitle, $cyan, 195, 400)
-        $graphics.DrawString('Raporlar masaüstündeki VEDT numaralı klasörünüzdedir.', $subtitle, $green, 195, 460)
+        $graphics.DrawString('Raporlar masaüstündeki test klasörünüzdedir.', $subtitle, $green, 195, 460)
         $graphics.DrawString('github.com/nusretcankarakus/VEDT', $linkFont, $cyan, 195, 520)
         $graphics.DrawString('Türkçe rapor okuma kılavuzu ve açık kaynak kodu GitHub üzerinde.', $linkFont, $white, 195, 565)
         $graphics.FillRectangle($panel, 140, 660, 1640, 220)
         $graphics.FillRectangle($amber, 140, 660, 8, 220)
         $graphics.DrawString('KİŞİSEL KULLANIMDAN ÖNCE', $notice, $amber, 185, 695)
         $graphics.DrawString('Güvenliğiniz için diski silerek temiz Windows kurulumu yapın.', $subtitle, $white, 185, 755)
+        if ($session.status -in @('FAIL','WARNING')) {
+            $failed = $session.status -eq 'FAIL'
+            $band = if ($failed) { [Drawing.Brushes]::Firebrick } else { [Drawing.Brushes]::Gold }
+            $ink = if ($failed) { [Drawing.Brushes]::White } else { [Drawing.Brushes]::Black }
+            $caption = if ($failed) { 'FAIL - Disk testi başarısız. Önemli veri saklamayın.' } else { 'UYARI - Disk test raporunu inceleyin.' }
+            $graphics.FillRectangle($band,0,900,1920,90)
+            $graphics.DrawString($caption,$subtitle,$ink,155,920)
+        }
         $parent = Split-Path -Parent $Destination
         if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent | Out-Null }
         $bitmap.Save($Destination, [Drawing.Imaging.ImageFormat]::Png)
@@ -53,7 +61,7 @@ if ($PreviewPath) {
     return  # Önizleme kayıt defterine veya masaüstüne dokunmaz.
 }
 if (-not $ReportSource) { throw 'Doğrulanmış rapor klasörü gerekli.' }
-if ($env:USERNAME -notmatch '^VEDT[1-9][0-9]{0,14}$') { throw 'Bu hazırlık VEDT kullanıcısının ilk oturumunda çalışmalıdır.' }
+if ($env:USERNAME -notmatch '^(?:VEDT[1-9][0-9]{0,14}|FormNo[0-9]{1,14})$') { throw 'Bu hazırlık VEDT kullanıcısının ilk oturumunda çalışmalıdır.' }
 $sourceRoot = (Resolve-Path -LiteralPath $ReportSource).Path
 if ($ExpectedManifestHash -notmatch '^[a-fA-F0-9]{64}$') { throw 'Test aşamasının kaydettiği güvenilir rapor özeti gerekli.' }
 if ((Get-FileHash -LiteralPath (Join-Path $sourceRoot 'manifest.json') -Algorithm SHA256).Hash -ne $ExpectedManifestHash) {

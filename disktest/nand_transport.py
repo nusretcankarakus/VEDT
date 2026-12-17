@@ -50,7 +50,8 @@ class Reader:
 
     def ata(self,command,features,count,low,mid,high,payload=None,size=512):
         # An explicit allowlist: no other ATA commands can leave this module.
-        approved={(0xf0,0x55,1,0xaa,0x55,0):('out',512),
+        approved={(0xb0,0,1,0,0x4f,0xc2):('in',512),
+                  (0xf0,0x55,1,0xaa,0x55,0):('out',512),
                   (0xf0,0x20,2,0,0,0):('in',1024),
                   (0x88,0x12,1,0xff,0,0):('out',512),
                   (0x86,0x86,8,0x12,0,0):('in',4096),
@@ -59,6 +60,8 @@ class Reader:
         key=(command,features,count,low,mid,high)
         if key not in approved:raise ValueError('NAND ATA komutu izin listesinde değil.')
         direction,expected=approved[key]
+        if getattr(self.device,'read_only',False) and direction=='out':
+            raise ValueError('Salt okunur modda dışarı veri gönderen NAND isteği atlandı.')
         if size!=expected:raise ValueError('NAND ATA yanıt boyutu geçersiz.')
         if direction=='out':
             if not isinstance(payload,bytes) or len(payload)!=512:raise ValueError('NAND tanı isteği eksik.')
@@ -72,19 +75,25 @@ class Reader:
                     allowed[7]=payload[7];allowed[0x1c]=payload[0x1c]
             if payload!=bytes(allowed):raise ValueError('NAND tanı yükü izin listesine uymuyor.')
         timeout=self.timeout();import fcntl
-        cdb=bytes([0x85,(5 if direction=='out' else 4)<<1,0x26 if direction=='out' else 0x2e,0,features,0,count,0,low,0,mid,0,high,0xe0,command,0])
+        cdb=bytes([0x85,(5 if direction=='out' else 4)<<1,0x26 if direction=='out' else 0x2e,0,features,0,count,0,low,0,mid,0,high,0x40 if command==0xb0 else 0xe0,command,0])
         cb=ctypes.create_string_buffer(cdb);sense=ctypes.create_string_buffer(64)
         buf=ctypes.create_string_buffer(payload or bytes(size),size)
         hdr=SgIo();hdr.interface_id=ord('S');hdr.dxfer_direction=-2 if direction=='out' else -3
         hdr.cmd_len=16;hdr.mx_sb_len=64;hdr.dxfer_len=size;hdr.dxferp=ctypes.addressof(buf)
         hdr.cmdp=ctypes.addressof(cb);hdr.sbp=ctypes.addressof(sense);hdr.timeout=timeout
         fcntl.ioctl(self.device.fd,0x2285,hdr)
-        validate_sg(hdr,sense.raw[:hdr.sb_len_wr]);self.device.check_fd()
+        try:
+            validate_sg(hdr,sense.raw[:hdr.sb_len_wr])
+        except OSError as exc:
+            raise OSError(f'{exc} ATA {command:02X}/{features:02X}, durum {hdr.status:02X}, sense {sense.raw[:hdr.sb_len_wr].hex()}') from exc
+        self.device.check_fd()
         return buf.raw
 
     def nvme(self,opcode,dw10,dw12,dw13,payload=None,size=512):
         allowed={(0xc1,0x80,0x1234ff,1,512),(0xc2,0x400,0x123486,8,4096),(0xc2,0x80,0x123436,1,512)}
         if (opcode,dw10,dw12,dw13,size) not in allowed:raise ValueError('NAND NVMe komutu izin listesinde değil.')
+        if getattr(self.device,'read_only',False) and payload is not None:
+            raise ValueError('Salt okunur modda özel NVMe gönderimi atlandı.')
         if opcode==0xc1:
             if not isinstance(payload,bytes) or len(payload)!=512:raise ValueError('NAND NVMe tanı isteği eksik.')
             fixed=bytearray(512);fixed[:3]=bytes([0xff,0xe5,payload[2]])
@@ -152,9 +161,23 @@ class Reader:
             self.capture(base,f'mas-entry-{entry}',reply);self.add_bank(base,f'Entry{entry}',reply[:7])
         base['scan_complete']=len(base['banks'])==len(entries) and len(entries)==len(set(entries))
 
+    def smi_smart(self,base):
+        self.require_native_sata()
+        base['method']='SMI SMART Flash ID (deneysel)'
+        def read():
+            return self.ata(0xb0,0,1,0,0x4f,0xc2,size=512)
+        data=read()
+        self.capture(base,'smi-smart-fid',data)
+        if len(data)!=512 or not decode_id(data[:8]).get('cell_type') or read()[:8]!=data[:8]:
+            raise ValueError('SMI SMART Flash ID tanınmadı veya tekrar doğrulanamadı.')
+        self.add_bank(base,'SMI-SMART-ID',data[:8])
+
     def smi_sata(self,base):
         self.require_native_sata();payload=bytearray(512);payload[:2]=bytes([0xf0,0x20])
-        self.ata(0xf0,0x55,1,0xaa,0x55,0,bytes(payload));data=self.ata(0xf0,0x20,2,0,0,0,size=1024)
+        base['method']='SMI SATA • hazırlık'
+        self.ata(0xf0,0x55,1,0xaa,0x55,0,bytes(payload))
+        base['method']='SMI SATA • Flash ID okuma'
+        data=self.ata(0xf0,0x20,2,0,0,0,size=1024)
         self.capture(base,'smi-f0-20',data);base['method']='smi-f0-20-single-id-experimental'
         if data[4]!=2:raise ValueError('SMI çalışan firmware yanıtı doğrulanamadı; ROM/üretim modu denenmedi.')
         self.add_bank(base,'SMI-ID-0x20',data[0x20:0x28])

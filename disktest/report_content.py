@@ -7,7 +7,7 @@ def ai_prompt(session):
     """Self-contained quoted request; do not include customer identifiers."""
     data = {key: session.get(key) for key in ('version', 'mode', 'status', 'error',
         'warnings', 'full_capacity_verified', 'elapsed_seconds', 'temperature_summary',
-        'smart_changes', 'connection', 'installation_decision', 'physical_hardware_tested')}
+        'performance', 'smart_changes', 'connection', 'installation_decision', 'physical_hardware_tested')}
     if session.get('nand'):
         n = session['nand']
         data['nand'] = {k:n.get(k) for k in ('cell_type','comparison','scan_complete','method','banks','notice')}
@@ -40,7 +40,11 @@ def sections(session):
                  f"Test edilen: {target} / Seri no: {identity.get('serial', 'Uygulanmaz')}",
                  f"Tamamlanan aşama: {sum(s['status'] == 'PASS' for s in session['stages'])} / {len(session['stages'])}",
                  f"Geçen süre: {session['elapsed_seconds']:.1f} saniye"])]
-    if not raw:
+    if session.get('mode')=='read-only':
+        summary[0][1].append('Salt okunur test • Windows kurulmaz.')
+        if session.get('surface_read_complete'):
+            summary[0][1].append('Tüm yüzey okundu. Yazma ve içerik doğrulaması yapılmadı.')
+    elif not raw:
         summary[0][1].insert(0, 'Bu bir dosya denemesidir; fiziksel diskin sağlığını göstermez.')
     elif session.get('physical_hardware_tested') is not True:
         summary[0][1].append('Geliştirme sürümünün fiziksel donanım kabulü henüz tamamlanmadı.')
@@ -50,12 +54,18 @@ def sections(session):
         summary[0][1].append('DİKKAT: Hedef diske rapor kopyalanamadı; USB nüshası korunuyor.')
     temperatures = session.get('temperature_summary', {})
     simple_temp = []
-    for key, label in [('idle', 'Boşta'), ('load', 'Yük altında'), ('overall', 'Bütün test boyunca')]:
+    for key, label in [('idle', 'Boşta'), ('load', 'Yük altında'), ('cooling', 'Soğuma'), ('overall', 'Bütün test boyunca')]:
         item = temperatures.get(key, {})
         simple_temp.append(f"{label}: ortalama {number(item.get('average_c'), ' °C')}, "
                            f"en düşük {number(item.get('minimum_c'), ' °C')}, "
                            f"en yüksek {number(item.get('maximum_c'), ' °C')} "
                            f"({item.get('count', 0)} geçerli ölçüm)")
+    if temperatures.get('cooling_drop_c') is not None:
+        simple_temp.append(f"Soğumada sıcaklık düşüşü {temperatures['cooling_drop_c']} °C")
+    from .measure import analysis
+    peaks, diagnostics = analysis(session)
+    if peaks:
+        summary.append(('Tam disk hızları • MB/sn',peaks))
     summary.append(('Sıcaklık özeti', simple_temp))
     if session.get('nand'):
         n=session['nand'];expected=n.get('expected') or {}
@@ -93,7 +103,7 @@ def sections(session):
         'Ham ölçümler ve sensör okumaları aynı klasördeki session.json dosyasında saklanır.'
     ])]
     smart_lines = []
-    for key, label in [('smart_before', 'Test öncesi'), ('smart_after', 'Test sonrası')]:
+    for key, label in [('smart_before', 'Test öncesi'), ('smart_post_nand','NAND sonrası'), ('smart_after', 'Test sonrası')]:
         data = session.get(key, {})
         smart_lines.append(f"{label} aygıt sağlık bilgisi: {status_text(data.get('health', 'UNKNOWN'))}; "
                            f"sıcaklık: {number(data.get('temperature_c'), ' °C')}")
@@ -140,6 +150,22 @@ def sections(session):
         'Sanal makine, bağlantı türü ve diğer sistem işlemleri hız ölçümlerini etkileyebilir.',
         'Dosya özet listesi (manifest.json) kopyaların bütünlüğünü denetler; dijital imza değildir.'
     ]))
+    if session.get('profile'):
+        summary[0][1].insert(0, f"Mod • {session['profile']}   |   Döngü {session.get('cycle',1)}")
+        if session['profile']=='NUMUNE':
+            smart=session.get('smart_before',{}).get('raw',{})
+            summary[0][1].append('Önceki kullanım • Çalışma saati '+str(smart.get('power_on_time',{}).get('hours','bilinmiyor'))+
+                ', açılış '+str(smart.get('power_cycle_count','bilinmiyor'))+'. Fabrika testleri de bu sayaçlara yansıyabilir.')
+    if session.get('mode')=='read-only':
+        details[0][1][:]=[x for x in details[0][1] if not x.startswith('Yöntem:')]+['Yöntem: salt okunur tarama.']
+    if diagnostics:
+        details.insert(1,('Performans ve gecikmeler',diagnostics))
+    if session.get('host'):
+        details.append(('Test bilgisayarı',[k+' • '+v for k,v in session['host'].items()]))
+    if session.get('nand') and 'expected' not in session['nand']:
+        for title,lines in summary+details:
+            if title.startswith('NAND'):
+                lines[:]=[line.split('. Sonuç:')[0] for line in lines if not line.startswith(('Beyan','Beklenen:')) and 'karşılaştırması:' not in line]
     return summary, details
 
 

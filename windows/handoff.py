@@ -57,28 +57,30 @@ def verified_report(root, item):
     if not {report_name + '.pdf', report_name + '.html'}.issubset(files):
         raise ValueError('Numaralı rapor dosyaları eksik.')
     expected = item.get('identity')
-    if (session.get('mode') != 'raw-device' or session.get('identity_authorized') is not True or
-        session.get('full_capacity_verified') is not True or session.get('status') not in {'PASS', 'WARNING'} or session.get('error') is not None):
-        raise ValueError('Başarılı tam disk testi kanıtı bulunamadı.')
     if session.get('target', {}).get('identity') != expected or session['target'].get('bytes') != expected.get('size_bytes'):
         raise ValueError('Test edilen hedef ile kurulum hedefi farklı.')
-    stages = session.get('stages')
-    if not isinstance(stages, list) or len(stages) != 6 or any(row.get('status') != 'PASS' for row in stages):
-        raise ValueError('Altı test aşamasının tamamı başarılı değil.')
-    for index in (2, 3, 5):
-        if stages[index].get('bytes') != expected['size_bytes']:
-            raise ValueError('Tam kapasite yazma veya doğrulama eksik.')
-    for key in ('smart_before', 'smart_after'):
-        if session.get(key, {}).get('health') == 'FAIL':
-            raise ValueError('Aygıt güncel arıza bildiriyor.')
-    critical = {'media_errors', 'critical_warning', 'ata_5', 'ata_187', 'ata_188', 'ata_197', 'ata_198'}
-    if any(value.get('delta', 0) > 0 for key, value in session.get('smart_changes', {}).items() if key in critical):
-        raise ValueError('Kritik aygıt hata sayacı yükselmiş.')
+    confirmed = item.get('confirmed_failure') is True
+    if not confirmed:
+        if (session.get('mode') != 'raw-device' or session.get('identity_authorized') is not True or
+            session.get('full_capacity_verified') is not True or session.get('status') not in {'PASS', 'WARNING'} or session.get('error') is not None):
+            raise ValueError('Başarılı tam disk testi kanıtı bulunamadı.')
+        stages = session.get('stages')
+        if not isinstance(stages, list) or len(stages) != 6 or any(row.get('status') != 'PASS' for row in stages):
+            raise ValueError('Altı test aşamasının tamamı başarılı değil.')
+        for index in (2, 3, 5):
+            if stages[index].get('bytes') != expected['size_bytes']:
+                raise ValueError('Tam kapasite yazma veya doğrulama eksik.')
+        for key in ('smart_before', 'smart_after'):
+            if session.get(key, {}).get('health') == 'FAIL':
+                raise ValueError('Aygıt güncel arıza bildiriyor.')
+        critical = {'media_errors', 'critical_warning', 'ata_5', 'ata_187', 'ata_188', 'ata_197', 'ata_198'}
+        if any(value.get('delta', 0) > 0 for key, value in session.get('smart_changes', {}).items() if key in critical):
+            raise ValueError('Kritik aygıt hata sayacı yükselmiş.')
     try:
         from installation_policy import installation_decision
     except ImportError:
         from disktest.installation_policy import installation_decision
-    decision = installation_decision(session)
+    decision = installation_decision(session,confirmed_failure=confirmed)
     if not decision['eligible']:
         raise ValueError('Windows sağlık kapısı: ' + ' '.join(decision['reasons']))
     return session, folder
@@ -91,6 +93,8 @@ def validate(root, plan, devices, protected_numbers):
     targets = plan.get('targets')
     if not isinstance(targets, list) or not 1 <= len(targets) <= 64:
         raise ValueError('Kurulum hedef listesi geçersiz.')
+    if plan.get('single_disk') is True and (len(targets)!=1 or len([d for d in devices if d.get('bus_type')!=7 and d.get('removable') is not True])!=1):
+        raise ValueError('Kurulum için yalnız bir dahili disk bağlı olmalı.')
     result, numbers = [], set()
     for item in targets:
         expected = item.get('identity', {})
@@ -98,7 +102,7 @@ def validate(root, plan, devices, protected_numbers):
             raise ValueError('Windows hedefi en az 64 GiB olmalı.')
         session, folder = verified_report(root, item)
         account = item.get('account_name') if plan['schema_version'] == 2 else 'test'
-        if plan['schema_version'] == 2 and (not isinstance(account, str) or not re.fullmatch(r'VEDT[1-9][0-9]{0,14}', account) or session.get('account_name') != account):
+        if plan['schema_version'] == 2 and (not isinstance(account, str) or not re.fullmatch(r'(?:VEDT[1-9][0-9]{0,14}|FormNo[0-9]{1,14})', account) or session.get('account_name') != account):
             raise ValueError('VEDT hesap numarası test raporuyla eşleşmiyor.')
         device = select(expected, devices, session.get('native_ids', ()))
         number = device['number']

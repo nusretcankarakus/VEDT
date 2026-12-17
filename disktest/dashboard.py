@@ -108,6 +108,15 @@ class Dashboard:
 
         final = row.get('final_status')
         index = row.get('stage_index')
+        if getattr(self,'read_only',False):
+            states = [dict(states[i]) for i in (0,1,3)]
+            states[2]['name']='Tam yüzey okuma (salt okunur)'
+            index = {0:0,1:1,3:2}.get(index)
+            if index==2:
+                stage=states[2]['name']
+            passed = sum(x['status']=='PASS' for x in states)
+            total_eta = stage_eta if index==2 else 'Ölçülüyor'
+            row=dict(row,overall_percent=min(100,(100*passed+((percent or 0) if index==passed else 0))/3))
         if index is None:
             count = sum(s['status']=='PASS' for s in states)
             heading = f'{count}/{len(states)} tamamlandı'
@@ -117,14 +126,14 @@ class Dashboard:
         volume = row.get('stage_bytes', 0)/1e9
         lines = [self.color(line(f' VEDT  |  Vektron Elektronik Disk Test    {pulse}'), '1;97;44'),
                  line(f'Seri: {self.target.serial}   Kapasite: {self.target.size_bytes/1e9:.2f} GB'),
-                 line('Model: '+self.target.model),
+                 line('Model: '+self.target.model+'  |  NAND: '+str(row.get('nand_label','—'))),
                  self.color(line(heading), '1;33'),
                  self.color(line(stage), '1;37'),
                  bar('Aşama', percent),
                  line(f'Geçen: {stage_time}    Tahmini kalan: {stage_eta}'),
                  line(f'Hız: {speed:.1f} MiB/sn    Sıcaklık: {temperature}    İşlenen: {volume:.3f} GB'),
                  bar('Toplam', row.get('overall_percent')),
-                 line(f'6 aşama geçen: {elapsed}    Tahmini kalan: {total_eta}')]
+                 line(f'{len(states)} aşama geçen: {elapsed}    Tahmini kalan: {total_eta}')]
         for i, item in enumerate(states):
             status = item['status']
             color = {'PASS':'1;32','RUNNING':'1;36','FAIL':'1;31','STOPPED':'1;33'}.get(status,'90')
@@ -141,6 +150,8 @@ class Dashboard:
     def finish(self, session, directory):
         tracker = Progress(self.target.size_bytes, session.get('settings',{}).get('mixed_operations',4096))
         rows = session.get('stages',[])
+        if getattr(self,'read_only',False) and len(rows)==3:
+            rows=[*rows[:2],dict(rows[2],name=STAGES[3])]
         current = rows[-1]['name'] if rows else None
         state = tracker.snapshot(rows, session.get('elapsed_seconds',0), current,
             rows[-1].get('bytes',0) if rows else 0,
@@ -148,6 +159,7 @@ class Dashboard:
         completed = session.get('full_capacity_verified') and not session.get('error') and session['status'] in ('PASS','WARNING')
         if completed:
             state.update(percent=100, overall_percent=100, stage_eta_seconds=0, overall_eta_seconds=0)
+        state['nand_label']=session.get('nand',{}).get('cell_type') or 'Belirsiz'
         state.update(temperature_c=session.get('temperature_c'), mib_per_s=0,
                      error_message=error_text(session) if session.get('error') else None,
                      event_kind='end')
