@@ -169,9 +169,12 @@ class Reader:
             raise ValueError('R1/R5 için 512 bayt sektör ve silme yetkisi gerekli.')
         matches=[]
         for mid,label in ((0,'R1'),(0x55,'R5')):
+            checks=base.setdefault('checks',{})
+            checks[label]='Okuma tamamlanmadı'
             def read():
                 return self.ata(0x20,0,1,0xaa,mid,0)
             data=read()
+            checks[label]='Geçerli kimlik tablosu yok'
             if len(data)!=512 or any(b not in (0,255) for b in data[128:]):continue
             ids=[]
             for i in range(0,128,8):
@@ -180,7 +183,10 @@ class Reader:
                 if not decode_id(bank).get('cell_type'):break
                 ids.append(bank)
             if len(ids)<2 or len(set(ids))!=1 or any(b not in (0,255) for b in data[len(ids)*8:]):continue
-            if read()==data:matches.append(ids[0])
+            checks[label]='Tekrar doğrulanamadı'
+            if read()==data:
+                matches.append(ids[0])
+                checks[label]='Tekrarlı kimlik tablosu bulundu'
         if len(matches)!=2 or matches[0]!=matches[1]:
             raise ValueError('R1/R5 tutarlı Flash ID tablosu vermedi.')
         self.add_bank(base,'SMI-R1-R5-deneysel',matches[0])
@@ -192,6 +198,7 @@ class Reader:
             return self.ata(0xb0,0,1,0,0x4f,0xc2,size=512)
         data=read()
         self.capture(base,'smi-smart-fid',data)
+        base.setdefault('checks',{})['SMART Flash ID']=data[:8].hex(' ').upper()
         if len(data)!=512 or not decode_id(data[:8]).get('cell_type'):
             raise ValueError('SMI SMART Flash ID tanınmadı.')
         again=read()
@@ -212,6 +219,7 @@ class Reader:
         base['method']='SMI SATA • Flash ID okuma'
         data=self.ata(0xf0,0x20,2,0,0,0,size=1024)
         self.capture(base,'smi-f0-20',data);base['method']='smi-f0-20-single-id-experimental'
+        base.setdefault('checks',{})['SMI F0 yanıtı']='Durum %02X'%data[4]
         if data[4]!=2:raise ValueError('SMI çalışan firmware yanıtı doğrulanamadı; ROM/üretim modu denenmedi.')
         self.add_bank(base,'SMI-ID-0x20',data[0x20:0x28])
         # Known production layout exposes an ID here, not a verified complete per-die map for XT2/XT3.

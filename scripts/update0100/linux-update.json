@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "version": "0.10.0",
+  "file": "filesystem.squashfs",
+  "bytes": 826974208,
+  "old_sha256": "e0d09190d42e2a69abdd979c4072ae49b1a4917a9c6a5f51953de06a352c0da2",
+  "new_sha256": "ef5fee176b4bb798250d8ec8b079d883531d59edb81e9903bc4d7f0a08e227d8",
+  "accepted_old_sha256": [
+    "e17796bac6f013eb1f4ba6045094e787cece95f83859fb3891cf013dd658aaf3",
+    "3cb4d6a2799904ab48b3eac1c57af45053363f8cb727e98b5ddf8df89caf48fc"
+  ]
+}

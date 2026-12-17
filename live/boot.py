@@ -6,18 +6,25 @@ from pathlib import Path
 import json
 import os
 
-from disktest import __version__
+from disktest import __version__, RELEASE
 from disktest.storage import report_store
 
 
 def configure_console():
     # Some GPUs accept framebuffer writes without displaying the new image.
     os.environ['VEDT_FRAMEBUFFER'] = '0'
+    # VT palette entry 4: deep navy for the blue title band.
+    if sys.stdout.isatty() and os.environ.get('TERM','linux')=='linux':
+        sys.stdout.write('\033]P40C203E')
+        sys.stdout.flush()
     try:
         width, height = map(int, Path('/sys/class/graphics/fb0/virtual_size').read_text().strip().split(','))
     except (OSError, ValueError):
         width, height = 1024, 768
-    name = 'Uni2-Terminus32x16.psf.gz' if width >= 1600 and height >= 900 else 'Uni2-Terminus24x12.psf.gz' if width >= 1024 and height >= 600 else 'Uni2-Terminus16.psf.gz'
+    fonts=Path('/usr/share/consolefonts')
+    name = 'Uni2-Terminus24x12.psf.gz' if width >= 1024 and height >= 720 else 'Uni2-Terminus16.psf.gz'
+    if width >= 1600 and height >= 900 and (fonts/'Uni2-Terminus28x14.psf.gz').is_file():
+        name='Uni2-Terminus28x14.psf.gz'
     font = Path('/usr/share/consolefonts') / name
     if not font.is_file():
         font = Path('/usr/share/consolefonts/Uni2-Terminus16.psf.gz')
@@ -58,7 +65,7 @@ def autotest(console):
 
 def main():
     console = configure_console()
-    print(f"\033[2J\033[HVEDT — Vektron Elektronik Disk Test / {__version__}\n")
+    print(f"\033[2J\033[HVEDT — Vektron Elektronik Disk Test / {RELEASE}\n")
     if "disktest.autotest=1" in Path("/proc/cmdline").read_text().split():
         autotest(console)
         return 0

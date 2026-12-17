@@ -247,7 +247,7 @@ def run(root):
                 print('Önceki iş yarım kaldı. Tam rapor varsa 6 ile devam edin. Aksi halde yeniden test gerekir.')
     while True:
         try:
-            print('\n\033[1;97;44m VEDT   /   Vektron Elektronik Disk Test   /   0.9.6 \033[0m')
+            print('\n\033[1;97;44m VEDT   /   Vektron Elektronik Disk Test   /   0.10.0 • Canlı İzleme \033[0m')
             print('1  Teknik servis      2  Numune / kalite kontrol\n3  Salt okunur        4  Dayanıklılık\n5  Rapor arşivi       6  Önceki test raporundan Windows kurulumu\n0  Kapat')
             print('\033[1;33m1, 2, 4 ve 6 hedefteki TÜM VERİLERİ SİLER.\033[0m')
             if mode!='MENU':

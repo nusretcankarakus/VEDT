@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import time
 
-from . import __version__
+from . import REPORT_VERSION, RELEASE
 from .device import PinnedDevice, SafetyError, require_lab
 from .engine import DeadlineExceeded
 from .fio import FioError, FioDataMismatch, _stop, parse_result
@@ -149,7 +149,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
         raise RuntimeError('Bulunan program Flexible I/O Tester değil.')
     started = time.monotonic()
     session = {
-        'schema_version': 1, 'version': __version__, 'id': secrets.token_hex(12),
+        'schema_version': 1, 'version': REPORT_VERSION, 'release': RELEASE, 'id': secrets.token_hex(12),
         'started_at': datetime.now(timezone.utc).isoformat(), 'mode': 'lab-raw' if settings.laboratory else 'raw-device',
         'physical_hardware_tested': False, 'virtual_block_target_tested': False,
         'identity_authorized': False, 'full_capacity_verified': False,
@@ -167,6 +167,8 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
         session['warnings'] = ['Geliştirme sürümü: fiziksel donanım kabulü henüz tamamlanmadı.',
                                'Test hedefinin tüm verileri silinir.']
     from .measure import Meter, system_info
+    from .live_stats import Live
+    live=Live()
     meter = Meter(settings.target.size_bytes)
     session['host'] = system_info()
     if settings.read_only:
@@ -187,6 +189,13 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
             done=values.get('event_kind')=='end' and session['stages'][-1]['status']=='PASS'
             state.update(percent=100 if done else min(99.9,t*100/30),stage_bytes=completed,
                          stage_eta_seconds=0 if done else max(0,30-t))
+        if current and values.get('event_kind') in ('begin','update'):
+            live.sample(current,now-started,values.get('mib_per_s'),values.pop('sample_dt',0),meter.drop)
+        values['live']=live.snapshot(now-started)
+        values['profile']=(options or {}).get('profile','')
+        if 'nand' in session:
+            from .f2 import view
+            values['nand_view']=view(session['nand'],(expected or {}).get('controller'))
         event({**values, **state, 'nand_label': session.get('nand',{}).get('cell_type') or ('Belirsiz' if 'nand' in session else 'Bekliyor'), 'temperature_c': session['temperature_c']})
         return {key: state[key] for key in ('elapsed_seconds', 'eta_seconds', 'stage_elapsed_seconds', 'stage_eta_seconds',
             'overall_eta_seconds', 'overall_eta_provisional', 'overall_percent', 'percent')}
@@ -214,6 +223,13 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
                     'raw': {}, 'messages': [str(exc)]}
         if phase == 'kontrol':
             session['smart_after' if session.get('smart_before') else 'smart_before'] = data
+        try:
+            changes,_=smart_delta(session.get('smart_before') or {},data)
+        except (AttributeError,KeyError,TypeError):
+            changes={}
+        live.smart(data,changes)
+        if hasattr(event,'smart_panel'):
+            event.smart_panel(session.get('smart_before') or {},data)
         value = data['temperature_c']
         session['temperature_c'] = value
         temperature_samples.append({'elapsed_seconds': round(time.monotonic() - started, 3),
@@ -259,7 +275,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
             snapshot()
             if options and not settings.read_only and not settings.laboratory and options['profile'] in ('NUMUNE','DAYANIKLILIK') and options.get('trim'):
                 from .rest import prepare
-                session['trim']=prepare(device,options,publish,smart)
+                session['trim']=prepare(device,options,publish,smart,getattr(event,'keys',None))
                 if (isinstance(session['trim'],dict) and expected and expected.get('controller')=='SM2259XT3'
                         and not session['nand'].get('cell_type')):
                     from .nand_transport import Reader
@@ -359,7 +375,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
                                       'percent': min(100, (completed_before + completed) * 100 / (total_bytes or require_bytes)) if require_bytes else None,
                                       'temperature_c': session['temperature_c']}
                             sample.update(publish(name, completed_before+live_count, event_kind='update',
-                                                  mib_per_s=speed, source=sample['source']))
+                                                  mib_per_s=speed, sample_dt=now-previous_time, source=sample['source']))
                             session['telemetry'].append(sample)
                             if len(session['telemetry']) > 4096:
                                 session['telemetry'] = session['telemetry'][::2] + session['telemetry'][-1:]
@@ -493,6 +509,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
         session['error'] = {'kind': type(exc).__name__, 'message': str(exc)}
     if settings.read_only and len(session['stages'])==3:
         session['stages'][-1]['name']='Tam yüzey okuma (salt okunur)'
+    session['live_summary']=live.snapshot(time.monotonic()-started)
     session['performance'] = meter.summary()
     session['elapsed_seconds'] = time.monotonic() - started
     from .temperature import summarize

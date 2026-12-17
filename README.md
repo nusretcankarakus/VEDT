@@ -2,6 +2,14 @@
 
 Türkçe arayüz ve raporlarla HDD/SSD testi için geliştirilen açık kaynak teknik servis aracı. Önceki adı DiskTest86 idi; GitHub deposu VEDT olarak yeniden adlandırıldı; dahili `disktest` paket adı uyumluluk için korunuyor.
 
+## 0.10.0 • Canlı İzleme (beta)
+
+[USB güncellemesi](https://drive.google.com/drive/folders/1jhm70ZRFvDzygHyTDAkBl_MCeJ69FVtC) · [Kurulum ve kısayollar](docs/0100.md)
+
+0.9.6 USB üzerinde VEDT-0.10.0-USB-GUNCELLEME.zip paketini kullanın. F1 SMART, F2 NAND, F3 sistem sensörlerini gösterir. Ctrl+C testi durdurur. **1, 2, 4 ve 6 hedefteki verileri siler.**
+
+SHA-256 `49e60feaf73733acc2d3ffe6bb122ea3b3ad26b7eb3d585e214ccc5bc5e6ba8d`
+
 ## 0.9.6 • USB güncellemesi (beta)
 
 [İndirme klasörü](https://drive.google.com/drive/folders/1jhm70ZRFvDzygHyTDAkBl_MCeJ69FVtC) · [Kurulum ve sürüm notları](docs/096.md)

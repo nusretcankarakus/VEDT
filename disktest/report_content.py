@@ -5,7 +5,7 @@ import json
 
 def ai_prompt(session):
     """Self-contained quoted request; do not include customer identifiers."""
-    data = {key: session.get(key) for key in ('version', 'mode', 'status', 'error',
+    data = {key: session.get(key) for key in ('version', 'release', 'mode', 'status', 'error',
         'warnings', 'full_capacity_verified', 'elapsed_seconds', 'temperature_summary',
         'performance', 'smart_changes', 'connection', 'installation_decision', 'physical_hardware_tested')}
     if session.get('nand'):
@@ -91,7 +91,7 @@ def sections(session):
         'Disk seri numarası gibi paylaşmak istemediğiniz bilgileri paylaşmadan önce gizleyin.'
     ]))
     details = [('Disk ve oturum bilgileri', [
-        f"Oturum numarası: {session['id']}", f"Program sürümü: {session['version']}",
+        f"Oturum numarası: {session['id']}", f"Program sürümü: {session.get('release') or session['version']}",
         f"Başlangıç (UTC): {session['started_at']}", f"Model: {target}",
         f"Seri numarası: {identity.get('serial', 'Uygulanmaz')}",
         f"Dünya çapında aygıt kimliği (WWN): {identity.get('wwn') or 'Okunamadı / belirsiz'}",

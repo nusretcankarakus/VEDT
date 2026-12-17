@@ -7,7 +7,7 @@ import sys
 import time
 
 
-def prepare(device,options,publish,smart):
+def prepare(device,options,publish,smart,keys=None):
     if (device.read_only or device.laboratory or not device.authorization.allow_destroy
             or options['profile'] not in ('NUMUNE','DAYANIKLILIK')):
         raise ValueError('TRIM yetkisi yok.')
@@ -27,11 +27,16 @@ def prepare(device,options,publish,smart):
     end=start+options['minutes']*60
     skip=options['skip'] and sys.stdin.isatty()
     skipped=False
+    if keys is not None:keys.enter.clear()
     while time.monotonic()<end:
         smart(device,'dinlenme')
         remain=max(0,end-time.monotonic())
-        publish(phase=f'TRIM sonrası bekleme {int(remain)} sn'+(' • Enter ile atla' if skip else ''),event_kind='begin')
+        publish(phase=f'TRIM sonrası bekleme {int(remain)} sn'+(' • Enter ile atla' if skip else ''),event_kind='begin',wait_enter=skip)
         if not skip:time.sleep(min(5,remain))
+        elif keys is not None and keys.fd is not None:
+            if keys.enter.wait(min(5,remain)):
+                skipped=True
+                break
         elif select.select([sys.stdin],[],[],min(5,remain))[0]:
             if sys.stdin.readline()=='\n':
                 skipped=True
