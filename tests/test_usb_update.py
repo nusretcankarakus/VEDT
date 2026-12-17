@@ -21,7 +21,7 @@ def test_staged_update_and_repeated_boot_preserve_backup(tmp_path,monkeypatch):
     payload,esp,target,source=setup_files(tmp_path,monkeypatch)
     assert update.apply_files(payload,esp,'a'*32)
     assert target.read_bytes()==source.read_bytes()
-    backup=payload/update.STAGE/'boot-before-0.9.3.wim'
+    backup=payload/update.STAGE/'boot-before-0.9.6.wim'
     assert backup.read_bytes()==b'old unit fixture'
     assert not update.apply_files(payload,esp,'a'*32)
     assert backup.read_bytes()==b'old unit fixture'

@@ -50,7 +50,8 @@ class Reader:
 
     def ata(self,command,features,count,low,mid,high,payload=None,size=512):
         # An explicit allowlist: no other ATA commands can leave this module.
-        approved={(0xb0,0,1,0,0x4f,0xc2):('in',512),
+        approved={(0x20,0,1,0xaa,0,0):('in',512),(0x20,0,1,0xaa,0x55,0):('in',512),
+                  (0xb0,0,1,0,0x4f,0xc2):('in',512),
                   (0xf0,0x55,1,0xaa,0x55,0):('out',512),
                   (0xf0,0x20,2,0,0,0):('in',1024),
                   (0x88,0x12,1,0xff,0,0):('out',512),
@@ -161,6 +162,29 @@ class Reader:
             self.capture(base,f'mas-entry-{entry}',reply);self.add_bank(base,f'Entry{entry}',reply[:7])
         base['scan_complete']=len(base['banks'])==len(entries) and len(entries)==len(set(entries))
 
+    def smi_after_trim(self,base):
+        # R1/R5 may just be user sectors. Never export their contents.
+        self.require_native_sata()
+        if self.device.read_only or self.device.logical_sector!=512:
+            raise ValueError('R1/R5 için 512 bayt sektör ve silme yetkisi gerekli.')
+        matches=[]
+        for mid,label in ((0,'R1'),(0x55,'R5')):
+            def read():
+                return self.ata(0x20,0,1,0xaa,mid,0)
+            data=read()
+            if len(data)!=512 or any(b not in (0,255) for b in data[128:]):continue
+            ids=[]
+            for i in range(0,128,8):
+                bank=data[i:i+8]
+                if bank in (bytes(8),b'\xff'*8):break
+                if not decode_id(bank).get('cell_type'):break
+                ids.append(bank)
+            if len(ids)<2 or len(set(ids))!=1 or any(b not in (0,255) for b in data[len(ids)*8:]):continue
+            if read()==data:matches.append(ids[0])
+        if len(matches)!=2 or matches[0]!=matches[1]:
+            raise ValueError('R1/R5 tutarlı Flash ID tablosu vermedi.')
+        self.add_bank(base,'SMI-R1-R5-deneysel',matches[0])
+
     def smi_smart(self,base):
         self.require_native_sata()
         base['method']='SMI SMART Flash ID (deneysel)'
@@ -168,9 +192,18 @@ class Reader:
             return self.ata(0xb0,0,1,0,0x4f,0xc2,size=512)
         data=read()
         self.capture(base,'smi-smart-fid',data)
-        if len(data)!=512 or not decode_id(data[:8]).get('cell_type') or read()[:8]!=data[:8]:
-            raise ValueError('SMI SMART Flash ID tanınmadı veya tekrar doğrulanamadı.')
-        self.add_bank(base,'SMI-SMART-ID',data[:8])
+        if len(data)!=512 or not decode_id(data[:8]).get('cell_type'):
+            raise ValueError('SMI SMART Flash ID tanınmadı.')
+        again=read()
+        self.capture(base,'smi-smart-fid-repeat',again)
+        if again[:8]!=data[:8]:
+            raise ValueError('SMI SMART Flash ID tekrar doğrulanamadı.')
+        # Consecutive IDs must agree before a cell type can be inferred.
+        for offset in range(0,512,8):
+            value=data[offset:offset+8]
+            if len(set(value))==1 and value[0] in (0,255):break
+            if not decode_id(value).get('cell_type') or again[offset:offset+8]!=value:break
+            self.add_bank(base,f'SMI-SMART-ID-{offset//8}',value)
 
     def smi_sata(self,base):
         self.require_native_sata();payload=bytearray(512);payload[:2]=bytes([0xf0,0x20])

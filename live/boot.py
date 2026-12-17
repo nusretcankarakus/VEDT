@@ -68,6 +68,8 @@ def main():
         if not persistent:
             print('\033[1;31mAçılış USB rapor alanı doğrulanamadı. Hiçbir diske yazılmadı.\033[0m')
             return 2
+        from disktest.usb_update import apply_staged
+        apply_staged(store)
         from disktest.menu import run
         run(store)
         return 0

@@ -2,6 +2,12 @@
 
 Türkçe arayüz ve raporlarla HDD/SSD testi için geliştirilen açık kaynak teknik servis aracı. Önceki adı DiskTest86 idi; GitHub deposu VEDT olarak yeniden adlandırıldı; dahili `disktest` paket adı uyumluluk için korunuyor.
 
+## 0.9.6 • USB güncellemesi (beta)
+
+[İndirme klasörü](https://drive.google.com/drive/folders/1jhm70ZRFvDzygHyTDAkBl_MCeJ69FVtC) · [Kurulum ve sürüm notları](docs/096.md)
+
+Yalnızca 0.9.5 USB’si içindir. Üç parçayı (.zip.001, .002, .003) aynı klasöre indirip 7-Zip ile .001 dosyasını çıkarın. Birleşik ZIP SHA-256 değeri `2f08994773ed2fa8b99f67166bb5a8d405db50779d52df0525cd215dcd73fa09`. **1, 2, 4 ve 6 hedef diskteki tüm verileri siler.** Numune ve dayanıklılıkta TRIM uygulanabilir. Saha doğrulaması bekleniyor.
+
 ## 0.9.5 • Tam USB imajı
 
 **1, 2, 4 ve 6 numaralı seçenekler hedef diskteki tüm verileri siler.** Yazmalı modlarda tek dahili disk takın. Salt okunur mod 3 birden fazla diski destekler. İmajı yazmadan önce USB raporlarını yedekleyin.

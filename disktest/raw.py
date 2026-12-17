@@ -133,7 +133,7 @@ def smart_delta(before, after):
     return changes, warnings
 
 
-def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_data_loss=False):
+def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_data_loss=False, options=None):
     settings.validate(confirmation)
     if settings.laboratory:
         require_lab()
@@ -182,10 +182,24 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
         now = time.monotonic()
         state = progress.snapshot(session['stages'], now-started, current, completed,
             now-stage_started[current] if current in stage_started else 0, phase)
+        if not settings.laboratory and state['stage_index'] in (0,1):
+            t=state['stage_elapsed_seconds']
+            done=values.get('event_kind')=='end' and session['stages'][-1]['status']=='PASS'
+            state.update(percent=100 if done else min(99.9,t*100/30),stage_bytes=completed,
+                         stage_eta_seconds=0 if done else max(0,30-t))
         event({**values, **state, 'nand_label': session.get('nand',{}).get('cell_type') or ('Belirsiz' if 'nand' in session else 'Bekliyor'), 'temperature_c': session['temperature_c']})
         return {key: state[key] for key in ('elapsed_seconds', 'eta_seconds', 'stage_elapsed_seconds', 'stage_eta_seconds',
             'overall_eta_seconds', 'overall_eta_provisional', 'overall_percent', 'percent')}
 
+
+    def snapshot():
+        if not options:return
+        from .journal import checkpoint
+        from .temperature import summarize
+        session.update(profile=options['profile'],elapsed_seconds=time.monotonic()-started,
+                       temperature_samples=temperature_samples,temperature_summary=summarize(temperature_samples),
+                       performance=meter.summary(),account_name=options.get('form'))
+        checkpoint(Path(reports),session)
 
     def check_time():
         if time.monotonic() - started >= settings.timeout_seconds:
@@ -229,10 +243,42 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
                 session['nand'] = probe(device, expected)
                 for field in ('expected','comparison','controller_comparison','manufacturer_comparison','model_comparison'):
                     session['nand'].pop(field,None)
+                if options:
+                    from .journal import write
+                    def nand_log():
+                        evidence=dict(serial=settings.target.serial,nand=session['nand'],
+                                      before=before.get('raw',{}).get('ata_smart_error_log'),
+                                      after=session.get('smart_post_nand',{}).get('raw',{}).get('ata_smart_error_log'))
+                        write(Path(reports)/('nand-'+session['id']+'.json'),json.dumps(evidence,ensure_ascii=False).encode())
+                    nand_log()
                 session['smart_post_nand'] = smart(device,'NAND sonrası')
+                if options:nand_log()
                 if not session['nand'].get('cell_type'):
                     session['warnings'].append('NAND türü belirlenemedi.')
                 device.boundary()
+            snapshot()
+            if options and not settings.read_only and not settings.laboratory and options['profile'] in ('NUMUNE','DAYANIKLILIK') and options.get('trim'):
+                from .rest import prepare
+                session['trim']=prepare(device,options,publish,smart)
+                if (isinstance(session['trim'],dict) and expected and expected.get('controller')=='SM2259XT3'
+                        and not session['nand'].get('cell_type')):
+                    from .nand_transport import Reader
+                    from .nand import evaluate
+                    publish(phase='SM2259XT3 • TRIM sonrası R1/R5',event_kind='begin')
+                    device.boundary()
+                    try:
+                        Reader(device).smi_after_trim(session['nand'])
+                    except (OSError,ValueError) as exc:
+                        session['nand']['errors'].append('R1/R5 • '+str(exc))
+                    else:
+                        session['nand']['method']='SMI R1/R5 • deneysel, fiziksel doğrulama gerekli'
+                        session['nand']=evaluate(session['nand'])
+                        session['warnings'].remove('NAND türü belirlenemedi.')
+                        session['warnings'].append('R1/R5 NAND sonucu deneyseldir. Fiziksel doğrulama gerekli.')
+                    device.boundary()
+                    session['smart_post_nand']=smart(device,'R1/R5 sonrası')
+                    nand_log()
+                snapshot()
             if settings.idle_observation_seconds and before['temperature_c'] is not None:
                 smart(device, 'boşta')
                 publish(phase='Boşta sıcaklık gözlemi', event_kind='update', mib_per_s=0)
@@ -295,7 +341,7 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
                                 raise SafetyError('Aygıt sayaçları sıfırlandı; kimlik/güncellik belirsiz.')
                             delta = tuple(current[i] - baseline[i] for i in (0, 1))
                             completed = delta[0] if direction == 'read' else delta[1] if direction == 'write' else sum(delta)
-                            live_count = min(completed, require_bytes or workload_size)
+                            live_count = completed if "--time_based" in options else min(completed, require_bytes or workload_size)
                             if sequential and offset == 0:
                                 meter.feed(name, now-since, live_count, session.get('temperature_c'))
                             if current != previous:
@@ -325,6 +371,8 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
                     smart(device, 'aşama sonrası', name)
                     session['fio_results'].append({'stage': name, 'argv': command, 'result': result,
                                                    'stderr': stderr, 'phantom_writes_excluded': verify_only})
+                    if "--time_based" in options and (not count or result["jobs"][0]["read"].get("runtime",0)<29500):
+                        raise FioError("30 saniyelik okuma ölçümü eksik.")
                     if require_bytes is not None and count != require_bytes:
                         raise FioError(f'Aşama eksik: {count}/{require_bytes} bayt.')
                     row['bytes'] += count
@@ -355,6 +403,14 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
                     publish(name, max(row['bytes'], completed_before+live_count), event_kind='end',
                             mib_per_s=row['mib_per_s'])
 
+                if final_part:
+                    snapshot()
+                    if options and len(session['stages'])==6:
+                        from .journal import write
+                        write(Path(reports)/('on-rapor-'+session['id']+'.txt'),
+                              ('ÖN RAPOR • Son sağlık kontrolleri bekleniyor\n'+settings.target.serial+'\n'+
+                               '\n'.join(f"{r['name']} • {r['status']} • {r['bytes']} bayt • {r['seconds']:.1f} sn" for r in session['stages'])).encode())
+
             def capacity_stage(name, options, verify_only=False, direction='read'):
                 row = {'name': name, 'status': 'RUNNING', 'bytes': 0, 'seconds': 0, 'mib_per_s': 0}
                 session['stages'].append(row)
@@ -367,15 +423,15 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
                 if row['bytes'] != size:
                     raise FioError('Tam kapasite kapsamı eksik.')
 
-            bench = min(size, 32 * 1024**2)
-            stage('Sıralı okuma ölçümü', ['--rw=read', '--readonly'], workload_size=bench,
-                  require_bytes=bench, direction='read')
+            bench = min(size, 32 * 1024**2) if settings.laboratory else size//block*block
+            timed=[] if settings.laboratory else ["--time_based","--runtime=30"]
+            stage('Sıralı okuma ölçümü', ['--rw=read', '--readonly']+timed, workload_size=bench,
+                  require_bytes=None if timed else bench, direction='read')
             session['virtual_block_target_tested'] = settings.laboratory
-            stage('4 KiB rastgele okuma / QD1', ['--rw=randread', '--readonly', '--io_size=4194304',
-                  '--number_ios=1024'], bs=4096, require_bytes=4194304, direction='read')
+            stage('4 KiB rastgele okuma / QD1', ['--rw=randread', '--readonly']+(timed or ['--io_size=4194304','--number_ios=1024']), bs=4096, require_bytes=None if timed else 4194304, direction='read')
             if settings.read_only:
                 capacity_stage('Tam kapasite geri okuma doğrulaması', ['--rw=read','--readonly'])
-                session['stages'][-1]['name']='Tam yüzey okuma (salt okunur)'
+                # Retain the tracking name until cooling finishes.
                 session['surface_read_complete']=True
             else:
                 capacity_stage('Tam kapasite yazma / SHA-256', ['--rw=write', '--verify=sha256', '--do_verify=0'], direction='write')
@@ -435,6 +491,8 @@ def run_raw(settings, confirmation, reports, event=lambda _: None, *, accept_dat
     except (SafetyError, DeadlineExceeded, ThermalLimit, FioError, OSError, subprocess.SubprocessError) as exc:
         session['status'] = 'INCOMPLETE' if isinstance(exc, DeadlineExceeded) and 'I/O' not in str(exc) else 'FAIL'
         session['error'] = {'kind': type(exc).__name__, 'message': str(exc)}
+    if settings.read_only and len(session['stages'])==3:
+        session['stages'][-1]['name']='Tam yüzey okuma (salt okunur)'
     session['performance'] = meter.summary()
     session['elapsed_seconds'] = time.monotonic() - started
     from .temperature import summarize

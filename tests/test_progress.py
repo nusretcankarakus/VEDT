@@ -138,7 +138,8 @@ def test_cancel_during_stage_start_never_launches_write_and_marks_stopped(tmp_pa
         command=calls[-1]
         size=next(x.split('=')[1] for x in command if x.startswith('--size='))
         size=next((x.split('=')[1] for x in command if x.startswith('--io_size=')),size)
-        return {'jobs':[{}]},int(size)
+        assert '--time_based' in command and '--runtime=30' in command
+        return {'jobs':[{'read':{'runtime':30000}}]},int(size)
     monkeypatch.setattr(raw,'persistent_reports',lambda _:None)
     monkeypatch.setattr(raw.shutil,'which',lambda _:'fake-fio')
     monkeypatch.setattr(raw.subprocess,'run',lambda *a,**kw:SimpleNamespace(stdout='fio-3.39'))

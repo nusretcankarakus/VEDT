@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import json
 import shutil
+import threading
 import sys
 import time
 from .language import status_text, error_text
@@ -26,6 +27,9 @@ class Dashboard:
         self.last_paint = -1e30
         self.display = self.renderer = None
         self.graphics_attempted = False
+        self.stop = threading.Event()
+        self.worker = None
+        self.lock = threading.Lock()
         self.job = None
         self.saved_at = -1e30
         self.saved_phase = None
@@ -38,7 +42,29 @@ class Dashboard:
     def color(self, text, code):
         return f'\x1b[{code}m{text}\x1b[0m' if self.terminal else text
 
+    def stop_clock(self):
+        self.stop.set()
+        if self.worker:
+            self.worker.join()
+            self.worker=None
+
+    def clock(self):
+        while not self.stop.wait(.25):
+            with self.lock:
+                row=self.frame.copy()
+                age=time.monotonic()-self.sample_at
+                row['age']=age
+                row['elapsed_seconds']=row.get('elapsed_seconds',0)+age
+                if row.get('stage_index') is not None and row.get('event_kind')!='end':
+                    row['stage_elapsed_seconds']=row.get('stage_elapsed_seconds',0)+age
+                for k in ('stage_eta_seconds','overall_eta_seconds'):
+                    if row.get(k) is not None:row[k]=max(0,row[k]-age) if age<5 else None
+                if age>=5:row['mib_per_s']=None
+                try:self._text(row)
+                except OSError:return
+
     def close(self):
+        self.stop_clock()
         if self.display is not None:
             self.display.close()
             self.display = None
@@ -46,20 +72,31 @@ class Dashboard:
     def __call__(self, row):
         self.last = row
         now = time.monotonic()
-        if row.get('event_kind') == 'update' and now-self.last_paint < 1:
+        if row.get('event_kind') == 'update' and now-self.last_paint < 1 and self.saved_phase==row.get('stage') and now-self.saved_at<10:
             return
         self.last_paint = now
-        if self.job and (now-self.saved_at >= 30 or self.saved_phase != row.get('stage') or row.get('final_status')):
+        if self.job and (now-self.saved_at >= 10 or self.saved_phase != row.get('stage') or row.get('final_status')):
             self.saved_at, self.saved_phase = now, row.get('stage')
             try:
-                with (self.job/'ilerleme.json.tmp').open('w', encoding='utf-8') as out:
-                    json.dump(dict(row, serial=self.target.serial, timestamp=time.time()), out, ensure_ascii=False)
-                    out.flush()
-                    os.fsync(out.fileno())
-                os.replace(self.job/'ilerleme.json.tmp', self.job/'ilerleme.json')
+                from .journal import diagnostics,write
+                data=dict(row,serial=self.target.serial,timestamp=time.time(),**diagnostics())
+                metrics=data['system']
+                if 'stat' in metrics:
+                    ticks=list(map(int,metrics['stat'].split()[1:9]))
+                    total,idle=sum(ticks),sum(ticks[3:5])
+                    a,b=getattr(self,'cpu_ticks',(total,idle))
+                    if total>a:metrics['cpu_pct']=round(100*(1-(idle-b)/(total-a)),1)
+                    self.cpu_ticks=total,idle
+                if 'meminfo' in metrics:
+                    mem={x.split(':')[0]:int(x.split()[1]) for x in metrics['meminfo']}
+                    if mem.get('MemTotal') and 'MemAvailable' in mem:
+                        metrics['ram_pct']=round(100*(1-mem['MemAvailable']/mem['MemTotal']),1)
+                write(self.job/'ilerleme.json',json.dumps(data,ensure_ascii=False).encode())
                 self.save_error = False
             except OSError:
                 self.save_error = True
+                print("\033[1;97;41m USB ara kaydı yazılamadı! \033[0m",flush=True)
+                if not row.get('final_status'):raise
         if not self.graphics_attempted:
             self.graphics_attempted = True
             if self.terminal and sys.platform == 'linux' and os.environ.get('VEDT_FRAMEBUFFER') == '1':
@@ -76,7 +113,17 @@ class Dashboard:
                 return
             except Exception:
                 self.close()  # A display failure must not abort the disk worker.
-        self._text(row)
+        if self.terminal and not self.laboratory and not row.get('final_status') and not self.stop.is_set():
+            with self.lock:
+                self.frame=row.copy()
+                self.sample_at=now
+                self._text(row)
+            if not self.worker:
+                self.worker=threading.Thread(target=self.clock,daemon=True)
+                self.worker.start()
+        else:
+            if row.get('final_status'):self.stop_clock()
+            self._text(row)
 
     def _text(self, row):
         stage = clean(row.get('stage', 'Başlangıç kontrolleri'))
@@ -123,6 +170,10 @@ class Dashboard:
         else:
             heading = f'Adım {index+1}/{len(states)}  |  Sonraki adım sayısı: {len(states)-index-1}'
         pulse = status_text(final) if final else 'CANLI ' + '|/-\\'[int(row.get('elapsed_seconds', 0)) % 4]
+        if not final:
+            idx=int(time.monotonic()*4)%12
+            pos=min(idx,12-idx)
+            pulse='['+' '*pos+'O'+' '*(6-pos)+']  Son veri: '+str(int(row.get('age',0)))+' sn önce'
         volume = row.get('stage_bytes', 0)/1e9
         lines = [self.color(line(f' VEDT  |  Vektron Elektronik Disk Test    {pulse}'), '1;97;44'),
                  line(f'Seri: {self.target.serial}   Kapasite: {self.target.size_bytes/1e9:.2f} GB'),
@@ -140,6 +191,8 @@ class Dashboard:
             eta = item.get('estimated_seconds')
             suffix = '  ~'+duration(eta) if eta is not None else ''
             lines.append(self.color(line(f"{i+1:02}  {labels.get(status,status):12} {item['name']}"+suffix), color))
+        if row.get('age',0)>=5:
+            lines[7]=line(f"Yeni ölçüm bekleniyor • Son işlenen: {volume:.3f} GB")
         if self.save_error:
             lines.append(self.color('USB ara kaydı yazılamadı.', '1;31'))
         if not final:

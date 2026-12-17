@@ -29,9 +29,13 @@ OTOMATIK_BASLAMA_SURESI=15
 SILME_ONAYI=EVET
 
 [NUMUNE]
+SSD_DINLENDIRME_DAKIKA=15
+DINLENDIRME_ATLANABILIR=EVET
 SILME_ONAYI=EVET
 
 [DAYANIKLILIK]
+SSD_DINLENDIRME_DAKIKA=15
+DINLENDIRME_ATLANABILIR=EVET
 SILME_ONAYI=EVET
 DONGU_SAYISI=3
 """
@@ -48,6 +52,14 @@ def config(root):
         if path.stat().st_size>16384:
             raise ValueError
         cfg=parse(path.read_text(encoding='utf-8-sig'))
+        migrated=False
+        for m in ('NUMUNE','DAYANIKLILIK'):
+            for k in ('SSD_DINLENDIRME_DAKIKA','DINLENDIRME_ATLANABILIR'):
+                if k not in cfg[m]:
+                    cfg[m][k]=base[m][k]
+                    migrated=True
+            if not 0<=int(cfg[m]['SSD_DINLENDIRME_DAKIKA'])<=180 or cfg[m]['DINLENDIRME_ATLANABILIR'] not in ('EVET','HAYIR'):
+                raise ValueError
         if cfg.defaults() or set(cfg)!=set(base) or any(set(cfg[k])!=set(base[k]) for k in base):
             raise ValueError
         if cfg['GENEL']['VARSAYILAN_MOD'] not in ('MENU',*MODES[:4]):
@@ -56,6 +68,8 @@ def config(root):
             raise ValueError
         if any(cfg[m]['SILME_ONAYI'] not in ('EVET','HAYIR') for m in ('SERVIS','NUMUNE','DAYANIKLILIK')):
             raise ValueError
+        if migrated:
+            with path.open('w',encoding='utf8') as out:cfg.write(out)
         return cfg
     except (FileNotFoundError, configparser.Error, ValueError, KeyError):
         if path.exists():
@@ -78,7 +92,7 @@ def discover(readonly=False):
     return [asdict(t) for t in targets]
 
 
-def sessions(root):
+def unsorted_sessions(root):
     for path in sorted(root.rglob('session.json'),reverse=True):
         try:
             if path.is_symlink() or path.stat().st_size>64*1024**2 or not path.resolve().is_relative_to(root.resolve()):
@@ -88,6 +102,16 @@ def sessions(root):
                 yield path.parent,data
         except (OSError,ValueError):
             continue
+
+
+def sessions(root):
+    # Keep only dates and paths while sorting large archives.
+    ordered=sorted(((str(s.get('started_at') or ''),path) for path,s in unsorted_sessions(root)),reverse=True)
+    for _,path in ordered:
+        try:
+            data=json.loads((path/'session.json').read_text(encoding='utf-8'))
+            if isinstance(data['target']['identity'],dict):yield path,data
+        except (OSError,ValueError,TypeError,KeyError):continue
 
 
 def validated_copy(source, job, identity):
@@ -112,7 +136,7 @@ def validated_copy(source, job, identity):
     from .progress import STAGES
     if (not re.fullmatch('[0-9a-f]{24}',s.get('id','')) or s.get('id')!=source.name
             or s.get('target',{}).get('identity')!=identity or s['target'].get('bytes')!=identity['size_bytes']
-            or s.get('version') not in ('0.9.4.dev0','0.9.5.dev0') or not re.fullmatch(r'(?:VEDT[1-9][0-9]{0,14}|FormNo[0-9]{1,14})',s.get('account_name',''))
+            or s.get('version') not in ('0.9.4.dev0','0.9.5.dev0','0.9.6.dev0') or not re.fullmatch(r'(?:VEDT[1-9][0-9]{0,14}|FormNo[0-9]{1,14})',s.get('account_name',''))
             or s.get('report_file_stem')!=report_stem(s) or not {report_stem(s)+'.pdf',report_stem(s)+'.html'}.issubset(files)
             or not installation_decision(s)['eligible'] or tuple(x['name'] for x in s['stages'])!=STAGES):
         raise ValueError('Rapor eksik, uygun değil veya hedefle eşleşmiyor.')
@@ -128,15 +152,29 @@ def validated_copy(source, job, identity):
 def archived_job(root, job, target):
     options=[]
     seen=set()
+    for file in root.glob('jobs/*/toplu-sonuc.json'):
+        try:
+            data=json.loads(file.read_text(encoding='utf8'))
+            if target in data.get('queue',[]) and not data.get('results') and not any(file.parent.glob('*/session.json')):
+                print('Sonuç kaydı olmayan deneme',file.parent.name,'• Windows için tam rapor gerekli.')
+        except (OSError,ValueError,AttributeError,TypeError):pass
     for path,s in sessions(root):
+        if s['target']['identity']==target and not s.get('full_capacity_verified'):
+            print('Kuruluma uygun olmayan eksik veya salt okunur kayıt',path.name)
         if s.get('id') in seen:
             continue
         if s['target']['identity']==target and s.get('status') in ('PASS','WARNING') and s.get('full_capacity_verified'):
-            if verify_manifest(path):
+            try:
+                errors=verify_manifest(path)
+            except (OSError,ValueError,KeyError,TypeError):
+                errors=True
+            if errors:
+                print('Rapor bütünlüğü doğrulanamadı',path.name)
                 continue
             seen.add(s.get('id'))
             options.append(path)
-            print(len(options),clean(f"{s.get('account_name')}  {s.get('started_at')}  {status_text(s['status'])}"))
+            from .archive import display_name
+            print(len(options),display_name(s),clean(str(s.get('account_name'))),status_text(s['status']))
     if not options:
         raise ValueError('Eşleşen tam test bulunamadı. Eski iş klasörünü DTREPORTS/reports altına çıkarın.')
     pick=int(input('Rapor sıra numarası (0 vazgeç): '))
@@ -168,7 +206,8 @@ def archive(root):
     build_index(root)
     query=input('Seri, form, mod veya tarih (tümü için Enter): ').strip().lower()
     for path,s in sessions(root):
-        line=clean(f"{s.get('profile','Eski')}  {s.get('account_name')}  {s['target']['identity'].get('serial')}  {s.get('started_at')}  {status_text(s.get('status'))}")
+        from .archive import display_name
+        line=display_name(s)+' '+clean(f"{s.get('profile','Eski')}  {s.get('account_name')}  {s['target']['identity'].get('serial')}  {s.get('started_at')}  {status_text(s.get('status'))}")
         if query in line.lower():
             print(line)
     print('PDF ve HTML raporlarına DTREPORTS/reports/index.html üzerinden ulaşabilirsiniz.')
@@ -203,10 +242,12 @@ def run(root):
                         launch(job,root.parent,media,a['target_identities'])
                         return
             elif a['phase']=='testing':
+                from .journal import recover
+                recover(job)
                 print('Önceki iş yarım kaldı. Tam rapor varsa 6 ile devam edin. Aksi halde yeniden test gerekir.')
     while True:
         try:
-            print('\n\033[1;97;44m VEDT   /   Vektron Elektronik Disk Test   /   0.9.5 \033[0m')
+            print('\n\033[1;97;44m VEDT   /   Vektron Elektronik Disk Test   /   0.9.6 \033[0m')
             print('1  Teknik servis      2  Numune / kalite kontrol\n3  Salt okunur        4  Dayanıklılık\n5  Rapor arşivi       6  Önceki test raporundan Windows kurulumu\n0  Kapat')
             print('\033[1;33m1, 2, 4 ve 6 hedefteki TÜM VERİLERİ SİLER.\033[0m')
             if mode!='MENU':
@@ -229,6 +270,9 @@ def run(root):
                 continue
             targets=discover(selected=='OKUMA')
             options=dict(profile=selected,targets=targets,form=None,cycles=1,hours=0)
+            if selected in ('NUMUNE','DAYANIKLILIK'):
+                options.update(minutes=int(cfg[selected]['SSD_DINLENDIRME_DAKIKA']),skip=cfg[selected]['DINLENDIRME_ATLANABILIR']=='EVET')
+                print('Destekleyen SSD üzerinde test öncesi TRIM tüm verileri siler.')
             if selected=='SERVIS':
                 num=input('Form numarası (yalnız 1–14 rakam): ').strip()
                 if not re.fullmatch('[0-9]{1,14}',num):
@@ -261,8 +305,11 @@ def run(root):
                     job.mkdir()
                     state['job_id']=job.name
                     save(active,state)
+                options['trim']=cycle==1
                 record=run_batch(job,boot_usb_verified=True,numbering_reports=root,options=options,cycle=cycle)
                 if selected=='OKUMA':
+                    state['phase']='stopped'
+                    save(active,state)
                     for row in record['results']:
                         print(clean(row['serial']),status_text(row['status']))
                     while True:
@@ -294,4 +341,5 @@ def run(root):
             save(active,state)
         except (KeyboardInterrupt,TypeError,AttributeError,IndexError,ValueError,OSError,RuntimeError,KeyError,subprocess.SubprocessError) as exc:
             mode='MENU'
+            print('\033[1;97;41m Kayıt veya işlem hatası \033[0m')
             print('İşlem durdu. Kurulum başlatılmadı.',clean(str(exc)),flush=True)

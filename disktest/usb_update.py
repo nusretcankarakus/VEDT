@@ -8,9 +8,9 @@ import shutil
 import stat
 import subprocess
 
-NEW_WIM = 'c03bba600597e963c376be0731c66e0aaed45690647bc575ccb952e9ea0189a2'
-OLD_WIM = 'd2a500e50fc470145c514a27143570474e338a25213a8eb0ad3b2ff4ac5d46c8'
-STAGE = 'VEDT-UPDATE-0.9.3'
+NEW_WIM = '5ff3bbc5f19ab67f1ab73fd5400a0f8ff7aba07e60842834e4b5642d46c63afe'
+OLD_WIM = '677ee4d5928cd80d4ad7271ae243ce92abee78c59cd0484224d03a4f928d1a5b'
+STAGE = 'VEDT-UPDATE-0.9.6'
 
 
 def digest(path):
@@ -82,7 +82,7 @@ def apply_files(payload, esp, media_id):
     if digest(source) != NEW_WIM:raise ValueError('Hazırlanan WinPE dosyası bozuk; EFI değiştirilmedi.')
     if shutil.disk_usage(esp).free + target.stat().st_size < source.stat().st_size + 8*1024**2:
         raise ValueError('WinPE güncellemesi için EFI bölümünde yer yok.')
-    backup = stage / 'boot-before-0.9.3.wim'
+    backup = stage / 'boot-before-0.9.6.wim'
     if backup.exists() or backup.is_symlink():
         if digest(backup) != OLD_WIM:raise ValueError('WinPE yedeği doğrulanamadı; EFI değiştirilmedi.')
     else:

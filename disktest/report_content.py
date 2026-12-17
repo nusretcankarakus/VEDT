@@ -150,6 +150,9 @@ def sections(session):
         'Sanal makine, bağlantı türü ve diğer sistem işlemleri hız ölçümlerini etkileyebilir.',
         'Dosya özet listesi (manifest.json) kopyaların bütünlüğünü denetler; dijital imza değildir.'
     ]))
+    if 'trim' in session:
+        t=session['trim']
+        details.append(('TRIM ve dinlenme',[('Desteklenmedi' if not isinstance(t,dict) else f"TRIM tamamlandı • {t['seconds']:.0f} sn • Atlandı {t['skipped']}")]))
     if session.get('profile'):
         summary[0][1].insert(0, f"Mod • {session['profile']}   |   Döngü {session.get('cycle',1)}")
         if session['profile']=='NUMUNE':
@@ -166,6 +169,21 @@ def sections(session):
         for title,lines in summary+details:
             if title.startswith('NAND'):
                 lines[:]=[line.split('. Sonuç:')[0] for line in lines if not line.startswith(('Beyan','Beklenen:')) and 'karşılaştırması:' not in line]
+    logs=[]
+    previous=None
+    for k,label in [('smart_before','Başlangıç'),('smart_post_nand','NAND sonrası'),('smart_after','Bitiş')]:
+        log=session.get(k,{}).get('raw',{}).get('ata_smart_error_log',{}).get('summary',{})
+        if not log:continue
+        logs.append(f"{label} • ATA hata sayısı {log.get('count','—')}")
+        if k=='smart_post_nand' and previous and previous!=log:
+            logs.append('NAND sorgusu aralığında günlük değişti. Bu tek başına nedenini kanıtlamaz.')
+        previous=log
+        for item in log.get('table',[])[:5]:
+            code=item.get('completion_registers',{}).get('error')
+            commands=[str(x.get('command_name','?')) for x in item.get('previous_commands',[])[:5]]
+            flags=[name for bit,name in [(4,'ABRT • komut iptali'),(64,'UNC • düzeltilemeyen veri'),(128,'ICRC olasılığı • bağlantıyı kontrol edin')] if type(code) is int and code&bit]
+            logs.append(f"Hata alanı {code} • "+(', '.join(flags) or 'Neden belirsiz')+' • Önceki komutlar '+', '.join(commands))
+    if logs:details.append(('ATA hata günlüğü',logs))
     return summary, details
 
 

@@ -89,10 +89,10 @@ def probe(device, expected=None, budget_seconds=20):
             try:
                 reader.smi_smart(base)
             except (ValueError,OSError) as exc:
-                base['errors'].append(str(exc))
+                base['errors'].append('SMART Flash ID • '+str(exc))
                 if not getattr(device,'read_only',False):
                     reader.smi_sata(base)
     except (OSError,ValueError,RuntimeError,TimeoutError) as exc:
-        base['errors'].append(str(exc))
+        base['errors'].append(base.get('method','NAND')+' • '+str(exc))
     finally:device.boundary()
     return evaluate(base,expected)

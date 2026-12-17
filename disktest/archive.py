@@ -9,6 +9,35 @@ from .naming import report_stem
 from .report_content import nand_status
 
 
+def display_name(s):
+    import re
+    from datetime import datetime,timezone,timedelta
+    try:
+        dt=datetime.fromisoformat(s['started_at'])
+        if not dt.tzinfo:dt=dt.replace(tzinfo=timezone.utc)
+        stamp=dt.astimezone(timezone(timedelta(hours=3))).strftime('%Y-%m-%d_%H-%M-%S')
+    except (KeyError,ValueError,TypeError,OverflowError):stamp='TARIH-YOK'
+    serial=re.sub('[^a-zA-Z0-9_-]','_',str(s['target']['identity'].get('serial') or 'SERI-YOK'))[:48]
+    code={'PASS':'F','WARNING':'W','FAIL':'E'}.get(s.get('status'),'S')
+    return f'{serial}_{stamp}_{code}'
+
+
+def readable_copy(directory,s):
+    from .journal import write
+    root=directory.parent
+    while root.name not in ('jobs','reports') and root!=root.parent:root=root.parent
+    if root.name!='jobs':return
+    dest=root.parent/'Raporlar'/display_name(s)
+    dest.mkdir(parents=True,exist_ok=True)
+    for ext in ('.pdf','.html'):
+        source=directory/(report_stem(s)+ext)
+        if source.is_file():
+            target=dest/source.name
+            if target.exists() and target.read_bytes()!=source.read_bytes():
+                target=dest/(source.stem+'_'+s['id'][:8]+ext)
+            write(target,source.read_bytes())
+
+
 def build_index(root):
     root=Path(root).resolve();rows=[];unreadable=0
     for f in sorted(root.rglob('session.json')):
@@ -22,8 +51,8 @@ def build_index(root):
                    identity.get('model') or 'Bilgi yok',s.get('started_at') or 'Bilgi yok',label,
                    s.get('nand',{}).get('cell_type') or 'Tespit yok', s.get('profile','Eski kayıt')]
             href=quote(report.relative_to(root).as_posix(),safe='/')
-            rows.append('<tr data-status="'+escape(s.get('status','UNKNOWN'),quote=True)+'">'+
-                ''.join('<td>'+escape(str(x))+'</td>' for x in cells)+'<td><a href="'+href+'">Raporu aç</a></td></tr>')
+            rows.append((str(s.get('started_at') or ''),'<tr data-status="'+escape(s.get('status','UNKNOWN'),quote=True)+'">'+
+                ''.join('<td>'+escape(str(x))+'</td>' for x in cells)+'<td><a href="'+href+'">Raporu aç</a></td></tr>'))
         except (OSError,ValueError,TypeError,KeyError):unreadable+=1
     empty_jobs=[]
     for f in sorted(root.rglob('toplu-sonuc.json')):
@@ -43,7 +72,7 @@ def build_index(root):
 <main><h1>VEDT — USB rapor arşivi</h1><p>Bu USB’deki eski ve yeni test kayıtları. Tarihler UTC’dir. Bu sayfa disk testini veya kurulumu başlatmaz.</p>
 <label>Ara <input id="search" placeholder="VEDT54, seri numarası, model veya tarih"></label>
 <label>Sonuç <select id="status"><option value="">Tüm sonuçlar</option><option value="PASS">Başarılı</option><option value="WARNING">Uyarılı</option><option value="FAIL">Başarısız</option><option value="CANCELLED">İptal</option><option value="INCOMPLETE">Tamamlanmadı</option></select></label>
-<p id="count"></p><div class="scroll"><table><thead><tr><th>Müşteri / test no</th><th>Seri numarası</th><th>Model</th><th>Başlangıç (UTC)</th><th>Sonuç</th><th>NAND türü</th><th>Mod</th><th>Rapor</th></tr></thead><tbody>"""+''.join(rows)+"""</tbody></table></div><small>Arşiv kaydı garanti belgesi değildir. Rapor içindeki test kapsamı ve uyarıları okuyun.</small>
+<p id="count"></p><div class="scroll"><table><thead><tr><th>Müşteri / test no</th><th>Seri numarası</th><th>Model</th><th>Başlangıç (UTC)</th><th>Sonuç</th><th>NAND türü</th><th>Mod</th><th>Rapor</th></tr></thead><tbody>"""+''.join(r for _,r in sorted(rows,reverse=True))+"""</tbody></table></div><small>Arşiv kaydı garanti belgesi değildir. Rapor içindeki test kapsamı ve uyarıları okuyun.</small>
 <script>const rows=[...document.querySelectorAll('tbody tr')];function filter(){let n=0;const q=document.querySelector('#search').value.toLocaleLowerCase('tr'),s=document.querySelector('#status').value;for(const r of rows){const show=r.textContent.toLocaleLowerCase('tr').includes(q)&&(!s||r.dataset.status===s);r.hidden=!show;if(show)n++;}document.querySelector('#count').textContent=n+' / '+rows.length+' kayıt gösteriliyor';}document.querySelector('#search').addEventListener('input',filter);document.querySelector('#status').addEventListener('change',filter);filter();</script></main></html>"""
     if unreadable:html=html.replace('<p id="count">',f'<p>{unreadable} okunamayan kayıt arşive alınamadı.</p><p id="count">')
     if empty_jobs:html=html.replace('<label>Ara ', '<h2>Başlatılamayan testler</h2><ul>'+''.join(empty_jobs)+'</ul><label>Ara ',1)

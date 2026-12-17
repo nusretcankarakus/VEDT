@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "version": "0.9.6.dev0",
+  "file": "filesystem.squashfs",
+  "bytes": 826970112,
+  "new_sha256": "e0d09190d42e2a69abdd979c4072ae49b1a4917a9c6a5f51953de06a352c0da2",
+  "old_sha256": "e5c0e1197750bdc5d0c2fab3537ed13eb10cc290f743d7a654ac3a028c47cb89",
+  "accepted_old_sha256": [],
+  "grub_file": "grub.cfg",
+  "grub_old_sha256": "d522e186d05fe4b03aa3e32603d91603575a9e4bc6ae53fa3409da6797e6ef09",
+  "grub_new_sha256": "ba94efcf8cea8f46826b5804f4a296ede00c972fd6afa7cd211b42c44a20250d",
+  "winpe_file": "boot.wim",
+  "winpe_old_sha256": "677ee4d5928cd80d4ad7271ae243ce92abee78c59cd0484224d03a4f928d1a5b",
+  "winpe_new_sha256": "5ff3bbc5f19ab67f1ab73fd5400a0f8ff7aba07e60842834e4b5642d46c63afe",
+  "stage_folder": "VEDT-UPDATE-0.9.6"
+}

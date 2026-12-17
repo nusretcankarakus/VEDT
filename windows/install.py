@@ -1,4 +1,5 @@
 """WinPE-only combined installer. Requires matching media, machine and full test evidence."""
+import hashlib
 import ctypes
 from ctypes import wintypes
 import json
@@ -111,7 +112,20 @@ def main():
     if config.get('edition') != 'Professional' or config.get('language') != 'tr-TR' or type(config.get('index')) is not int or config['index'] < 1:
         raise ValueError('Windows sürüm kaydı desteklenmiyor.')
     print('Windows kaynak dosyası doğrulanıyor. Lütfen bekleyin.', flush=True)
-    if image.stat().st_size != config.get('bytes') or sha256(image) != config.get('sha256'):
+    total=image.stat().st_size
+    h=hashlib.sha256()
+    with image.open('rb') as stream:
+        done=0
+        last=-1
+        while chunk:=stream.read(8*1024**2):
+            done+=len(chunk)
+            h.update(chunk)
+            pct=done*100//total
+            if pct!=last:
+                print(f'\rWindows kaynak kontrolü %{pct}  ',end='',flush=True)
+                last=pct
+    print()
+    if total != config.get('bytes') or h.hexdigest() != config.get('sha256'):
         raise ValueError('Windows kaynak imajının özeti uyuşmuyor.')
     if plan.get('single_disk') is not True:
         raise ValueError('Tek disk onayı eksik.')
@@ -135,6 +149,7 @@ def main():
         journal['targets'].append(row)
         save(journal_path, journal)
         def run(name, command, timeout=3600):
+            print('Başlatıldı — '+name,flush=True)
             step = {'name': name, 'state': 'running'}
             row['steps'].append(step)
             save(journal_path, journal)

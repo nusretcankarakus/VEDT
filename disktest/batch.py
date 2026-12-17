@@ -124,7 +124,10 @@ def run_batch(reports, *, boot_usb_verified=False, numbering_reports=None, optio
         screen = Dashboard(target, laboratory=False, keep_result=True)
         screen.read_only = readonly
         screen.job = reports
-        session = run_raw(settings, target.serial, reports, screen, accept_data_loss=not readonly)
+        try:
+            session = run_raw(settings, target.serial, reports, screen, accept_data_loss=not readonly, **({"options":options} if options else {}))
+        finally:
+            if hasattr(screen,'stop_clock'):screen.stop_clock()
         session['report_copy_plan'] = ('Bu raporun USB nüshası kaydedildi. Hedefte ayrı rapor bölümü oluşturulmaz. '
             'Windows kurulum aşaması hazır olduğunda ikinci nüsha test kullanıcısının masaüstüne bırakılacaktır. '
             'Masaüstü nüshası Windows hazırlığı ve ilk oturum tamamlandıktan sonra kullanılabilir.')
@@ -133,7 +136,16 @@ def run_batch(reports, *, boot_usb_verified=False, numbering_reports=None, optio
         if readonly:
             session['report_copy_plan']='Salt okunur test raporu yalnız USB üzerinde saklanır.'
         session['account_name'] = (options or {}).get('form') or reserve_account(numbering_reports or reports, session['id'])
+        if options:
+            from .journal import checkpoint as persist_session
+            persist_session(reports,session)
         directory = write_report(session, reports)
+        from .report import verify_manifest
+        if options and verify_manifest(directory):
+            raise OSError('USB rapor bütünlüğü doğrulanamadı.')
+        if options:
+            from .archive import readable_copy
+            readable_copy(directory,session)
         os.sync()
         row = {'serial': target.serial, 'status': session['status'], 'report': directory.name,
                'full_capacity_verified': session['full_capacity_verified'], 'account_name': session['account_name'], 'report_file_stem': report_stem(session)}

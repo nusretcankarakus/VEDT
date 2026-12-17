@@ -12,7 +12,7 @@ def installation_decision(session, *, confirmed_failure=False):
           and identity.get('size_bytes')==size and identity.get('serial') and identity.get('model'))
     if safe and confirmed_failure and session.get('status')=='FAIL' and (session.get('error') or {}).get('kind') in ('FioError','FioDataMismatch','DeadlineExceeded'):
         return dict(eligible=True,policy='operator-fail',reasons=['Operatör başarısız test sonrası kurulumu seçti.'],note='Test başarısız kaldı.')
-    warning_ok = (safe and session.get('status')=='WARNING' and session.get('version') in ('0.9.4.dev0','0.9.5.dev0')
+    warning_ok = (safe and session.get('status')=='WARNING' and session.get('version') in ('0.9.4.dev0','0.9.5.dev0','0.9.6.dev0')
                   and all(session.get(k,{}).get('health') in {'PASS','WARNING'} and session[k].get('acquisition_ok') is True
                           for k in ('smart_before','smart_after')))
     reasons = []
